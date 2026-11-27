@@ -44634,8 +44634,8 @@ function passChampsGarder(){
              passCom:PASS_GARDE.com, passJour:PASS_GARDE.jour};
     Object.keys(m).forEach(function(id){
       const e=document.getElementById(id);
-      /* Le jour a une valeur par défaut : on ne l'écrase pas avec du vide. */
-      if(e && (m[id]||id!=='passJour')) e.value=m[id];
+      /* Le jour ET l'heure ont une valeur par défaut (07:00 pour un réveil — 27/11/2026) : on ne les écrase pas avec du vide. */
+      if(e && (m[id]||(id!=='passJour'&&id!=='passHeure'))) e.value=m[id];
     });
     PASS_GARDE=null;
   }, 30);
@@ -46513,11 +46513,12 @@ function passModifier(id){
   if(!p) return;
   PASS_EDIT=p.id;
   PASS_POUR=p.pour; PASS_GENRE=p.genre||'passation'; PASS_AJEUN=!!p.a_jeun; PASS_COEUR=passEnAvant(p);
-  PASS_VALS={txt:p.texte||'', heure:String(p.heure||'').slice(0,5), ch:p.chambre||'', jour:p.jour||''};
+  PASS_VALS={txt:p.texte||'', heure:(String(p.heure||'').slice(0,5)||(PASS_GENRE==='reveil'?'07:00':'')), ch:p.chambre||'', jour:p.jour||''};
   render();
   /* Les champs se remplissent APRÈS le rendu : avant, ils n'existent pas encore. */
   setTimeout(function(){
-    const m={passTxt:p.texte, passHeure:p.heure, passCh:p.chambre,
+    /* Un réveil sans heure s'ouvre à 07:00 (Mag, 27/11/2026 : « il faut mettre l'heure 7h00 par défaut »). */
+    const m={passTxt:p.texte, passHeure:(heureHHMM(p.heure)||(PASS_GENRE==='reveil'?'07:00':'')), passCh:p.chambre,
              passCom:p.commentaire, passJour:p.jour};
     Object.keys(m).forEach(function(k){
       const e=document.getElementById(k); if(e) e.value=m[k]||'';
