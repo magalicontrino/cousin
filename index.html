@@ -44929,13 +44929,16 @@ async function passSupprimer(id){
       if(!sb){ toast('Pas de connexion'); return; }
       /* ⚠ UN REFUS DE LA BASE NE FAISAIT AUCUN BRUIT (04/10/2026) : sans le droit, la
          suppression « réussit » sur zéro ligne et la note restait là. On compte. */
+      /* ⭐ LE BACKUP D'ABORD (Mag, 03/12/2026 : « je viens d'effacer une passation de nuit et je l'ai perdue »). Pas de
+         copie = pas de suppression. Les réponses partent avec la ligne dans la base : elles sont dans la copie. */
+      const copie=await bkpPassation(p); if(!copie) return;
       try{ const {data,error}=await sb.from('passations').delete().eq('id',p.id).select('id');
         if(error) throw error;
-        if(!data || !data.length){ toast('Pas supprimée : seule la personne qui l’a écrite peut la supprimer.'); return; }
+        if(!data || !data.length){ bkpOublier(copie); toast('Pas supprimée : seule la personne qui l’a écrite peut la supprimer.'); return; }
         if(String(PASS_EDIT)===String(p.id)){ PASS_EDIT=null; PASS_FEUILLE=false; }
         passOublier(p.id);
         journal('retrait','passation', String(p.texte||'').slice(0,120)+(passMienne(p)?'':' (écrite par '+String(p.par||'?').split(/\s+/)[0]+')'));
-        await loadPassations(); render(); confirmePop(true,'Supprimée','');
+        await loadPassations(); render(); confirmePop(true,'Supprimée','dans le backup · '+BKP_JOURS+' jours');
       }catch(e){ toast('Suppression refusée'); }
     }, {ok:'Supprimer', danger:true});
 }
@@ -45794,7 +45797,7 @@ function carteServiceSocial(){
     .concat(l0.filter(function(p){ return !passEnAvant(p) && p.pour===PASS_PUNAISE; }))
     .concat(l0.filter(function(p){ return !passEnAvant(p) && p.pour!==PASS_PUNAISE && passEstPfo(p); }))
     .concat(l0.filter(function(p){ return !passEnAvant(p) && p.pour!==PASS_PUNAISE && !passEstPfo(p); }));
-  if(!l.length) return '';
+  if(!l.length && !bkpDe('pass-social').length) return '';   /* vide, mais un backup à rouvrir : la carte reste */
   const der=l.concat(PASS_REPONSES).filter(binDeLautre)
     .reduce(function(m,x){ return String(x.cree_le||'')>m ? String(x.cree_le) : m; }, '');
   if(der>BIN_VU) setTimeout(function(){
@@ -45835,7 +45838,7 @@ function carteServiceSocial(){
             '<div class="binrep-t">'+passRiche(x.texte)+'</div></div>';
         }).join('')+
       '</div>';
-    }).join(''))+
+    }).join('')+bkpHTML('pass-social'))+
   '</div>';
 }
 var SOC_OUVERTE=true;
@@ -46138,7 +46141,7 @@ function passationsHTML(){
      imprimable aussi, c'est très important ». C'est la feuille qu'on pose sur le
      bureau de l'équipe qui arrive — une feuille par équipe. Le bouton est désormais
      dans le titre, en haut à droite (voir `ptitre-lire`). */
-  return h+'</div>';
+  return h+bkpHTML('pass-nuit')+'</div>';
 }
 /* ═══ LA FEUILLE D'ÉCRITURE VIT DANS MA LISTE PERSO (Mag, 22/08/2026) ═══
    « C'est de la liste qu'il faut tout faire. » Elle était dans la carte du bas ; elle
@@ -50663,13 +50666,54 @@ function bkpJour(d){
   return j+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
 }
 function bkpPlier(){ BKP_OUVERT=!BKP_OUVERT; render(); }
-function bkpHTML(){
-  const L=bkpVivants();
+/* ═══ LE BACKUP DES PASSATIONS (Mag, 03/12/2026) ═══ Le même cadre, en bas de Passation sociale et d'Équipe de nuit. Même
+   table privée : chacun retrouve ce qu'il a effacé lui-même. `origine` dit la carte : 'pass-social' ou 'pass-nuit'. */
+const BKP_PASS_OUV={};
+function bkpPassPlier(ou){ BKP_PASS_OUV[ou]=!BKP_PASS_OUV[ou]; render(); }
+function bkpEstPass(b){ return String(b.origine||'').indexOf('pass-')===0; }
+function bkpDe(ou){ return bkpVivants().filter(function(b){ return ou ? b.origine===ou : !bkpEstPass(b); }); }
+async function bkpPassation(p){
+  const d={}; Object.keys(p).forEach(function(k){ if(k!=='id' && k!=='uid' && k.charAt(0)!=='_') d[k]=p[k]; });
+  const reps=(PASS_REPONSES||[]).filter(function(x){ return x.passation_id===p.id; })
+    .map(function(x){ return {texte:x.texte, par:x.par, cree_le:x.cree_le}; });
+  const tete=[p.heure?String(p.heure).slice(0,5):'', p.chambre?'Ch. '+p.chambre:''].filter(Boolean).join(' · ');
+  const t=(tete?tete+' · ':'')+(p.texte||'')+(p.commentaire?'\n'+p.commentaire:'')+
+    reps.map(function(x){ return '\n↳ '+(x.par||'')+' : '+(x.texte||''); }).join('');
+  const ok=await bkpMettre([{texte:t||'(vide)', donnees:{passation:d, reponses:reps}}],
+    (p.pour===PASS_SOCIAL || p.pour===PASS_PUNAISE)?'pass-social':'pass-nuit');
+  return ok ? BACKUP[0].id : null;
+}
+/* La suppression a été refusée : la copie ne sert à rien. */
+function bkpOublier(id){
+  BACKUP=BACKUP.filter(function(x){ return x.id!==id; });
+  sb.from('notes_backup').delete().eq('id',id).then(function(){}, function(){});
+}
+/* ⚠ UN JOUR PASSÉ NE S'AFFICHE PLUS (`loadPassations`) : remise telle quelle, la ligne serait invisible. Un réveil passé
+   revient pour demain, le reste pour aujourd'hui. ⚠ Le backup n'est effacé QU'APRÈS le oui de la base. */
+async function bkpRemettrePass(b){
+  if(!sb || !PROFILE || !PROFILE.uid){ toast('Pas de connexion'); return; }
+  const l=Object.assign({}, b.donnees.passation, {uid:PROFILE.uid});
+  if(!l.jour || l.jour<todayStr()) l.jour=(l.genre==='reveil')?passDemain():todayStr();
+  let data=null;
+  try{ const q=await sb.from('passations').insert(l).select(); if(q.error) throw q.error; data=q.data; }
+  catch(e){ confirmePop(false,'Pas remise',(e&&e.message)||'la base n’a pas répondu'); return; }
+  if(!data || !data.length){ confirmePop(false,'Pas remise','la base n’a pas répondu'); return; }
+  const reps=(b.donnees.reponses||[]).map(function(x){ return Object.assign({}, x, {passation_id:data[0].id, uid:PROFILE.uid}); });
+  let repsOk=true;
+  if(reps.length){ try{ const q=await sb.from('passation_reponses').insert(reps); repsOk=!q.error; }catch(e){ repsOk=false; } }
+  data[0]._pose=Date.now(); PASSATIONS.unshift(data[0]);
+  if(repsOk) bkpOublier(b.id);
+  await loadPassations(); render();
+  if(repsOk) confirmePop(true,'Remise','dans la passation');
+  else confirmePop(false,'Remise sans les réponses','elles restent dans le backup');
+}
+function bkpHTML(ou){
+  const L=bkpDe(ou), ouv=ou?!!BKP_PASS_OUV[ou]:BKP_OUVERT;
   if(!L.length) return '';
-  let h='<div class="bkp'+(BKP_OUVERT?' on':'')+'">'+
-    '<button class="bkp-tete" onclick="bkpPlier()" aria-expanded="'+(BKP_OUVERT?'true':'false')+'">'+
-      BKP_ICO+'<b>Backup · '+L.length+'</b><span>'+(BKP_OUVERT?'fermer':'ouvrir')+' ›</span></button>';
-  if(BKP_OUVERT){
+  let h='<div class="bkp'+(ouv?' on':'')+'">'+
+    '<button class="bkp-tete" onclick="'+(ou?'bkpPassPlier(\''+ou+'\')':'bkpPlier()')+'" aria-expanded="'+(ouv?'true':'false')+'">'+
+      BKP_ICO+'<b>Backup · '+L.length+'</b><span>'+(ouv?'fermer':'ouvrir')+' ›</span></button>';
+  if(ouv){
     L.forEach(function(b){
       const d=new Date(b.cree_le), f=new Date(d.getTime()+BKP_JOURS*864e5);
       h+='<div class="bkp-n"><p>'+esc(b.texte)+'</p>'+
@@ -50677,7 +50721,7 @@ function bkpHTML(){
         '<div class="bkp-b">'+
           '<button class="dembtn clair" onclick="bkpCopier('+b.id+')">'+icon('copyleger')+'Copier</button>'+
           '<button class="dembtn clair" onclick="bkpRemettre('+b.id+')">'+
-            (b.origine==='notes'?'Remettre dans les notes':'Remettre dans ma liste')+'</button>'+
+            (ou?'Remettre dans la passation':b.origine==='notes'?'Remettre dans les notes':'Remettre dans ma liste')+'</button>'+
           /* Effacer pour de bon : discret, sans question (18/10/2026). */
           '<button class="bkp-eff" onclick="bkpEffacer('+b.id+')">Effacer</button>'+
         '</div></div>';
@@ -50696,6 +50740,7 @@ function bkpCopier(id){
 }
 async function bkpRemettre(id){
   const b=BACKUP.find(function(x){ return x.id===id; }); if(!b) return;
+  if(bkpEstPass(b)) return bkpRemettrePass(b);
   /* ⚠ UN NOUVEL ID : l'ancien a laissé une trace « retirée » (`ma_liste_suppr`) qui
      ferait disparaître la ligne à la prochaine fusion. */
   if(b.origine==='notes'){
