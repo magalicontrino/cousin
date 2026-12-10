@@ -1728,6 +1728,9 @@ button.rap-l{cursor:pointer}
 .acg input{border:1px solid var(--ligne);border-radius:5px;padding:11px 12px;font-size:14.5px;
   background:#fdfdfc;color:var(--noir);font-family:inherit;width:100%}
 .acduo{display:flex;gap:8px}
+.passlab{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.passlab span{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#6b6862}
+.passlab input{width:100%}
 .acok{background:var(--noir);color:#f0efed;border-radius:6px;padding:13px;
   font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:500}
 .achint{font-size:12.5px;color:#73716b;line-height:1.5}
@@ -44557,6 +44560,8 @@ async function loadPassations(){
   PASS_CHARGE=true;
 }
 function passFait(p){ return !!(p && p.fait_le); }
+/* La colonne `casier` existe-t-elle ? (sql/passations-casier.sql, 10/12/2026) — on le lit sur ce que la base renvoie. */
+function passCasierOk(){ return (PASSATIONS||[]).some(function(p){ return p && Object.prototype.hasOwnProperty.call(p,'casier'); }); }
 /* ⚠ « ÇA MONTE, MAIS ÇA NE S'EST PAS PASSÉ » (Mag, 18/10/2026) : une passation posée il y a moins d'une minute est gardée
    à l'écran même si la base ne la renvoie pas encore (voir `loadPassations`) — y compris quand on vient de la RETIRER.
    Elle restait affichée une minute après la flèche ou la corbeille. Ce qu'on efface est oublié tout de suite. */
@@ -44637,12 +44642,12 @@ function passTri(liste){
    efface ce qu'on vient d'écrire. */
 function passChampsGarder(){
   const v=function(id){ const e=document.getElementById(id); return e?(e.value||''):''; };
-  PASS_GARDE={txt:v('passTxt'), heure:v('passHeure'), ch:v('passCh'),
+  PASS_GARDE={txt:v('passTxt'), heure:v('passHeure'), ch:v('passCh'), cas:v('passCasier'),
               com:v('passCom'), jour:v('passJour')};
   render();
   setTimeout(function(){
     if(!PASS_GARDE) return;
-    const m={passTxt:PASS_GARDE.txt, passHeure:PASS_GARDE.heure, passCh:PASS_GARDE.ch,
+    const m={passTxt:PASS_GARDE.txt, passHeure:PASS_GARDE.heure, passCh:PASS_GARDE.ch, passCasier:PASS_GARDE.cas,
              passCom:PASS_GARDE.com, passJour:PASS_GARDE.jour};
     Object.keys(m).forEach(function(id){
       const e=document.getElementById(id);
@@ -44794,6 +44799,9 @@ async function passAjouter(){
      numéro (« le 603 est agité ») et souvent un long texte. Seuls le JOUR et l'HEURE
      restent réservés à ce qui a une heure. */
   l.chambre=v('passCh')||null;
+  /* ⭐ LE CASIER (Mag, 10/12/2026 : « surtout quand une personne doit partir, c'est très important »). */
+  /* ⚠ SEULEMENT SI LA CASE EXISTE (= la base a la colonne `casier`, voir `passCasierOk`) : sinon l'envoi serait refusé. */
+  if(document.getElementById('passCasier')) l.casier=v('passCasier').slice(0,12)||null;
   /* ⚠ ON NE TOUCHE PLUS AU COMMENTAIRE : le champ n'existe plus (voir la feuille). S'il
      restait écrit ici, corriger une ancienne passation EFFACERAIT son commentaire en
      silence — la clé absente laisse la colonne intacte à la mise à jour. */
@@ -44856,7 +44864,7 @@ async function passAjouter(){
       }catch(e){}
     }
     PASS_VALS={};
-    ['passTxt','passHeure','passCh','passCom'].forEach(function(id){
+    ['passTxt','passHeure','passCh','passCasier','passCom'].forEach(function(id){
       const e=document.getElementById(id); if(e) e.value=''; });
     /* ⚠ LA NOTE D'ORIGINE PART AVEC LA PASSATION : le texte était gardé dans Ma liste
        perso tant que la feuille était ouverte ; une fois la ligne passée, on le retire
@@ -44951,6 +44959,7 @@ function passCopier(id){
   const t=[];
   if(p.heure) t.push(p.heure);
   if(p.chambre) t.push('ch. '+p.chambre);
+  if(p.casier) t.push('casier '+p.casier);
   const tete=t.join(' · ');
   let s=(tete?tete+' — ':'')+String(p.texte||'').trim();
   if(p.commentaire) s+='\n'+String(p.commentaire).trim();
@@ -44969,7 +44978,7 @@ function passRetirer(id){
       /* ⚠ PLUS DE COUPE À 120 CARACTÈRES (Mag, 03/10/2026 : la note corrigée « revient
          à l'état précédent ») : une note longue redescendait tronquée. 4000, comme
          partout dans Ma liste ; et la chambre redescend avec elle. */
-      const ret={id:'r'+Date.now(), texte:(com?txt+' — '+com:txt).slice(0,4000)};
+      const ret={id:'r'+Date.now(), texte:((com?txt+' — '+com:txt)+(p.casier?' — casier '+p.casier:'')).slice(0,4000)};
       if(p.chambre) ret.chambre=String(p.chambre).slice(0,12);
       /* Elle revient avec ce qu'elle était (réveil + heure, info, à prévenir) : la renvoyer = un appui (18/10/2026). */
       if(['reveil','passation','prevenir'].indexOf(p.genre)>=0){
@@ -45061,7 +45070,7 @@ const PASS_GENRES=[
   {k:'prevenir', l:'À prévenir', court:'À prévenir', s:'quelqu’un à prévenir', c:'#f8763f', heure:false, chambre:true},
   /* ═══ LA VALISE (Mag, 27/11/2026) ═══ « souvent on doit ramener les affaires d'un hébergé à l'hôpital » ; aussi
      l'entrée et la sortie du centre. Un jour, pas d'heure, une chambre. Brun de la palette. */
-  {k:'transport',l:'Un transport', court:'Transport', s:'affaires · entrée · sortie', c:'#b28b7a', heure:false, chambre:true}
+  {k:'transport',l:'Un transport', court:'Transport', s:'Affaire', c:'#b28b7a', heure:false, chambre:true}
 ];
 const VALISE='<svg class="pval" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 14V9.5A2.5 2.5 0 0 1 20.5 7h7A2.5 2.5 0 0 1 30 9.5V14"/><rect x="7" y="14" width="34" height="26" rx="4"/><path d="M16 14v26M32 14v26"/><path d="M12 40v3M36 40v3"/></svg>';
 const PREV_MAIN='<svg class="pmain" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 26V11a2.5 2.5 0 0 1 5 0v12M23 22V8a2.5 2.5 0 0 1 5 0v14M28 22V10a2.5 2.5 0 0 1 5 0v15M33 24v-6a2.5 2.5 0 0 1 5 0v10c0 8-5 14-12 14-5 0-8-2-11-6l-6-8a2.5 2.5 0 0 1 4-3l3 3"/><path d="M8 10c-2 2-3 4-3 7M12 6c-3 1-5 3-6 5"/></svg>';
@@ -45194,7 +45203,8 @@ function passLigne(p, mienne, role, heure, gauche){
   /* ⚠ LE NUMÉRO DE CHAMBRE SE VOIT (Mag, 20/09/2026 : « plus voyant les numéros de
      chambre ») : c'est ce qu'on cherche des yeux devant une porte, pas une mention
      de bas de ligne en 8,5 px. Il garde sa place, il change de taille. */
-  if(p.chambre) bas.push('<b class="plch">ch. '+esc(p.chambre)+'</b>');
+  /* Chambre et casier dans la même pastille, sur une ligne (10/12/2026). */
+  if(p.chambre || p.casier) bas.push('<b class="plch">'+[p.chambre?'ch. '+esc(p.chambre):'', p.casier?'casier '+esc(p.casier):''].filter(Boolean).join(' · ')+'</b>');
   /* ⚠ « POUR PFO — NUIT » NE SE RÉÉCRIT PAS SUR CHAQUE LIGNE. La carte le dit déjà en
      titre : le répéter six fois, c'était la moitié de « y a tout qui sort, c'est pas
      clair ». Il ne s'écrit que si la ligne part AILLEURS que là où pointe la carte —
@@ -45596,6 +45606,7 @@ function imprimerPassation(pour){
          devant une porte, comme sur la feuille du tour des chambres. Il passe en gros, à
          côté de l'heure. */
       (g.chambre && p.chambre ? '<span class="chp"><i>CH.</i>'+esc(p.chambre)+'</span>' : '')+
+      (p.casier ? '<span class="chp"><i>CASIER</i>'+esc(p.casier)+'</span>' : '')+
       '<span class="tx">'+
         (passEnAvant(p) && p.genre!=='transport'?'<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#e8308a;margin-right:6px;vertical-align:1px"></span>':'')+
         (pp?'<span style="display:inline-block;width:20px;height:20px;color:#2b2a28;margin-right:6px;vertical-align:-4px">'+icon('punaise')+'</span>'
@@ -46292,8 +46303,11 @@ function passFeuilleHTML(){
       /* ⚠ PLUS DE « FACULTATIF » (Mag, 22/08/2026 : « retire le facultatif »). Tous les
          champs de cette feuille le sont sauf le texte : le dire sur un seul faisait
          croire que les autres ne l'étaient pas. */
-      '<input id="passCh" placeholder="N° de chambre" inputmode="numeric" value="'+esc(PASS_VALS.ch||'')+'" '+
-        'oninput="this.value=this.value.replace(/[^0-9]/g,\'\');PASS_VALS.ch=this.value">'+
+      /* Chaque case dit ce qu'elle est (Mag, 10/12/2026 : « comment on sait que c'est la chambre et le casier ? »). */
+      '<div class="acduo"><label class="passlab"><span>Chambre</span><input id="passCh" placeholder="N° de chambre" inputmode="numeric" value="'+esc(PASS_VALS.ch||'')+'" '+
+        'oninput="this.value=this.value.replace(/[^0-9]/g,\'\');PASS_VALS.ch=this.value"></label>'+
+        (!passCasierOk()?'':'<label class="passlab"><span>Casier</span><input id="passCasier" placeholder="N° de casier" inputmode="numeric" maxlength="12" value="'+esc(PASS_VALS.cas||'')+'" '+
+        'oninput="PASS_VALS.cas=this.value"></label>')+'</div>'+
       /* ⚠ LE CHAMP « CE QU'IL FAUT SAVOIR EN PLUS » EST RETIRÉ (Mag, 22/08/2026 :
          « retire ça, il y a déjà un texte, c'est bien assez complexe comme ça »).
          Il avait été demandé le matin même — « dans les passations, il y a beaucoup de
@@ -46539,8 +46553,9 @@ function heureHHMM(x){ const m=/^(\d{1,2})(?:\s*[h:.]\s*(\d{1,2}))?/i.exec(Strin
 /* Relit les cases dans PASS_VALS (après un remplissage fait par le code, qui ne déclenche pas « oninput »). */
 function passValsLire(){
   const v=function(id){ const e=document.getElementById(id); return e?e.value:undefined; };
-  const t=v('passTxt'), h=v('passHeure'), c=v('passCh'), j=v('passJour');
+  const t=v('passTxt'), h=v('passHeure'), c=v('passCh'), j=v('passJour'), k=v('passCasier');
   if(t!==undefined) PASS_VALS.txt=t; if(h!==undefined) PASS_VALS.heure=h; if(c!==undefined) PASS_VALS.ch=c; if(j!==undefined) PASS_VALS.jour=j;
+  if(k!==undefined) PASS_VALS.cas=k;
 }
 /* D'où vient la feuille : l'id de la note de Ma liste, quand elle a été ouverte depuis
    une note déjà rangée. La note n'est retirée QUE si la passation part vraiment. */
@@ -46550,12 +46565,12 @@ function passModifier(id){
   if(!p) return;
   PASS_EDIT=p.id;
   PASS_POUR=p.pour; PASS_GENRE=p.genre||'passation'; PASS_AJEUN=!!p.a_jeun; PASS_COEUR=passEnAvant(p);
-  PASS_VALS={txt:p.texte||'', heure:(String(p.heure||'').slice(0,5)||(PASS_GENRE==='reveil'?'07:00':'')), ch:p.chambre||'', jour:p.jour||''};
+  PASS_VALS={txt:p.texte||'', heure:(String(p.heure||'').slice(0,5)||(PASS_GENRE==='reveil'?'07:00':'')), ch:p.chambre||'', cas:p.casier||'', jour:p.jour||''};
   render();
   /* Les champs se remplissent APRÈS le rendu : avant, ils n'existent pas encore. */
   setTimeout(function(){
     /* Un réveil sans heure s'ouvre à 07:00 (Mag, 27/11/2026 : « il faut mettre l'heure 7h00 par défaut »). */
-    const m={passTxt:p.texte, passHeure:(heureHHMM(p.heure)||(PASS_GENRE==='reveil'?'07:00':'')), passCh:p.chambre,
+    const m={passTxt:p.texte, passHeure:(heureHHMM(p.heure)||(PASS_GENRE==='reveil'?'07:00':'')), passCh:p.chambre, passCasier:p.casier,
              passCom:p.commentaire, passJour:p.jour};
     Object.keys(m).forEach(function(k){
       const e=document.getElementById(k); if(e) e.value=m[k]||'';
