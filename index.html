@@ -47467,6 +47467,7 @@ async function entrantAjouter(){
     .then(function(r){
       if(r.error || !r.data || !r.data.length){ toast("Pas ajouté — la base n'a pas répondu. Le nom est resté dans la case."); return; }
       ENTRANTS.push(r.data[0]); ENT_BR_NOM=''; ENT_BR_CH=''; ENT_BR_LG=''; ENT_BR_MI=false; ENT_BR_COM=''; render();
+      entPrevenirNuit(r.data[0]);
     });
 }
 function entrantCocher(id, k){
@@ -47651,7 +47652,7 @@ async function arriveeAjouter(){
    « Entretiens et entrants de la semaine » (pas encore arrivés). Rien ne s'applique
    avant « Ajouter » ; LAM / MÉD se change d'un toucher, une ligne se décoche. Un nom
    déjà dans la liste n'est pas ajouté deux fois. */
-let ARR_PLAN=null;
+let ARR_PLAN=null, ARR_KAIROS='';
 var SORT_LUS=[];
 function arrLireListe(txt){
   SORT_LUS=[];
@@ -47809,8 +47810,26 @@ function arrNomColle(ev){
   if(!arrNomRessembleListe(t)) return;
   ev.preventDefault(); ARR_BR_NOM=''; arrCollerOuvrir(t);
 }
+/* ⚠ LA LISTE KAIROS N'EST PAS UNE LISTE D'ENTRANTS (Mag, 11/12/2026 : « j'ai collé les absents dans les entrants, tu
+   aurais dû voir que c'était pas le bon truc ») : un tableau KAIROS a « Date de naissance », « User Photo »,
+   « enregistrements par page ». On refuse, et on propose de l'ouvrir dans les absences. */
+function arrEstKairos(t){
+  t=String(t||'');
+  return /User Photo|enregistrements\s+par\s+page|Date de naissance|Type h[ée]bergement|Fin du report|B[ée]n[ée]ficiaires absents/i.test(t);
+}
 async function arrCollerLire(){
   const t=document.getElementById('arrColTxt');
+  if(t && arrEstKairos(t.value)){
+    const bg=document.getElementById('arrColBg');
+    ARR_KAIROS=t.value;
+    if(bg) bg.firstElementChild.innerHTML='<b>Ce n’est pas une liste d’entrants</b>'+
+      '<div class="abscol-rappel">C’est un tableau KAIROS. Rien n’a été ajouté.</div>'+
+      '<div class="entpart-b">'+
+        '<button class="dembtn clair" onclick="arrCollerOuvrir()">Recoller</button>'+
+        '<button class="dembtn" onclick="document.getElementById(\'arrColBg\').classList.remove(\'on\');absCollerOuvrir(ARR_KAIROS)">C’est les absents</button>'+
+      '</div>';
+    return;
+  }
   const lus=arrLireListe(t&&t.value);
   if(!lus.length && !SORT_LUS.length){ toast('Je ne trouve aucun nom dans ce texte.'); return; }
   /* ═══ LA CORBEILLE (Mag, 06/10/2026 : « Irfan est déjà passé — dis que c'est passé
@@ -47832,7 +47851,8 @@ async function arrCollerLire(){
        la corriger (Mag, 15/10/2026 : « j'ai collé mais rien » — ses 3 entrants, retirés pour doublons, revenaient décochés). */
     const c=!e && corb.find(function(y){ return absMemePersonne(y.nom, x.nom) && !(y.arrive_le && y.arrive_le>=absJour()); });
     if(c){
-      nouveaux.push({nom:x.nom, jour:x.jour||arrJourDefaut(), lam:lam===null?!!c.lam:lam, ok:false, corb:c});
+      /* Cochés d'office (Mag, 11/12/2026 : « même si c'est dans les backups ») : s'il est dans la liste, il revient. */
+      nouveaux.push({nom:x.nom, jour:x.jour||arrJourDefaut(), lam:lam===null?!!c.lam:lam, ok:true, corb:c});
       return;
     }
     if(!e){
@@ -47850,6 +47870,15 @@ async function arrCollerLire(){
     }
     const ch={};
     if(x.jour && !e.pour_entretien && x.jour!==e.arrive_le) ch.arrive_le=x.jour;
+    /* ⭐ ELLE REVIENT (Mag, 11/12/2026 : « pourquoi tu n'as pas mis Nataya dans les entrants ? ») : SWADNAM Nataya était
+       encore dans les entretiens depuis le 13/11. Une date d'arrivée PLUS TARD que la sienne = un nouveau séjour : elle
+       remonte dans les entrants, à la nouvelle date, cochée d'office. */
+    /* (Mag, 11/12/2026 : « elle est partie, hospitalisée, revenue — nous on s'occupe des nouvelles entrées, donc si c'est
+       marqué, tu le mets ») : l'entretien du séjour d'avant est remis à zéro, c'est un nouvel entretien à faire. */
+    if(x.jour && e.pour_entretien && (!e.arrive_le || x.jour>e.arrive_le)){
+      ch.arrive_le=x.jour; ch.pour_entretien=false; ch.mi_parcours=false;
+      ch.acc_social_le=null; ch.acc_medical_le=null; ch.roi_le=null; ch.encode_le=null; ch.etage_le=null;
+    }
     if(lam!==null && !!e.lam!==lam) ch.lam=lam;
     deja.push({e:e, ch:ch, ok:Object.keys(ch).length>0});
   });
@@ -47896,7 +47925,7 @@ function arrCollerDessine(){
   const nNouv=nb('nouv'), nPasse=nb('passe'), nCorb=nb('corb');
   h+='<div class="abscol-g"><div class="abscol-t">Nouveaux · '+nNouv+'<span>ajoutés aux entrants de la semaine</span></div>'+
     (nNouv?groupe('nouv'):'<div class="abscol-v">Personne</div>')+'</div>';
-  if(nCorb) h+='<div class="abscol-g"><div class="abscol-t rouge">⚠ Déjà passés · '+nCorb+'<span>validés, à la corbeille — coche pour les reprendre (retour d’hospitalisation…)</span></div>'+
+  if(nCorb) h+='<div class="abscol-g"><div class="abscol-t rouge">⚠ Déjà passés · '+nCorb+'<span>déjà passés une fois — ils reviennent, décoche si c’est une erreur</span></div>'+
     groupe('corb')+'</div>';
   if(nPasse) h+='<div class="abscol-g"><div class="abscol-t">Date passée · '+nPasse+'<span>normalement déjà entrés — coche pour les ajouter</span></div>'+
     groupe('passe')+'</div>';
@@ -47905,7 +47934,8 @@ function arrCollerDessine(){
   if(!P.deja.length) h+='<div class="abscol-v">Personne</div>';
   P.deja.forEach(function(x,i){
     const ch=x.ch, mots=[];
-    if(ch.arrive_le) mots.push('jour : '+arrJourTxt(x.e.arrive_le)+' → '+arrJourTxt(ch.arrive_le));
+    if(ch.pour_entretien===false) mots.push('revient '+arrJourTxt(ch.arrive_le));
+    else if(ch.arrive_le) mots.push('jour : '+arrJourTxt(x.e.arrive_le)+' → '+arrJourTxt(ch.arrive_le));
     if(ch.lam!==undefined) mots.push((x.e.lam?'LAM':'MÉD')+' → '+(ch.lam?'LAM':'MÉD'));
     h+='<label class="abscol-l">'+
       (mots.length?'<input type="checkbox" '+(x.ok?'checked':'')+' onchange="ARR_PLAN.deja['+i+'].ok=this.checked">':'<span style="width:18px;flex:none"></span>')+
@@ -48085,6 +48115,19 @@ function arriveeVersEntretien(id){
     arriveeVersEntretienFaire(id);
   }, {ok:'Entretien à faire'});
 }
+/* ⭐ L'ÉQUIPE DE NUIT LE PRÉVIENT (Mag, 11/12/2026 : « un nouvel entrant, on sait qu'on doit le voir, donc il faut
+   demander à l'équipe de nuit qu'il passe au service social le lendemain. Tu mets directement dans prévenir ») :
+   dès qu'un entretien d'arrivée est posé, une ligne « À prévenir » part à la nuit. Pas pour un mi-parcours. */
+async function entPrevenirNuit(e){
+  if(!e || e.mi_parcours || !sb || !PROFILE || !PROFILE.uid) return;
+  const nom=String(e.nom||'').split(/[:,]/)[0].trim(); if(!nom) return;
+  const t='Prévenir '+nom+' : passer au service social demain, le matin ou dans la journée.';
+  if((PASSATIONS||[]).some(function(p){ return p && p.genre==='prevenir' && p.texte===t && p.jour===todayStr(); })) return;
+  const r=await sb.from('passations').insert({texte:t, pour:PASS_EQUIPE, genre:'prevenir', par:nomAffiche(), uid:PROFILE.uid,
+    chambre:String(e.chambre||'').slice(0,12)||null, jour:todayStr(), pour_qui:null, source:'Entrants'}).select();
+  if(r.error||!r.data||!r.data.length){ toast('« À prévenir » PAS envoyé à la nuit — la base n’a pas répondu.'); return; }
+  r.data[0]._pose=Date.now(); PASSATIONS.unshift(r.data[0]); render();
+}
 function arriveeVersEntretienFaire(id){
   const e=ENTRANTS.find(function(x){ return x.id===id; }); if(!e) return;
   e.pour_entretien=true; render();
@@ -48093,7 +48136,8 @@ function arriveeVersEntretienFaire(id){
       e.pour_entretien=false; render();
       toast("Pas enregistré — la base n'a pas répondu. Réessaie."); return;
     }
-    toast(e.nom+' passe dans les entretiens.');
+    toast(e.nom+' passe dans les entretiens · à prévenir pour la nuit.');
+    entPrevenirNuit(e);
   });
 }
 /* ═══ LA CHARTE ET LE RÈGLEMENT (Mag, 20/09/2026) ═══
@@ -50048,6 +50092,10 @@ function absLireListe(txt){
         return d.slice(6,10)+'-'+d.slice(3,5)+'-'+d.slice(0,2); });
       const auj=absJour();
       for(let k=0;k+1<ds.length;k+=2) if(ds[k]<=auj && auj<ds[k+1]){ revient=ds[k+1]; break; }
+      /* ⭐ « ILLIMITÉ » (Mag, 11/12/2026 : BOICHENKO, « Autorisation de découcher 10/12/2026 Illimité » — « tu aurais
+         directement dû mettre dans justifié ») : une seule date, pas de retour. Justifié, sans fin. */
+      if(!revient && ds.length%2===1 && ds[ds.length-1]<=auj
+         && /illimit/i.test(bloc.slice(ia).normalize('NFD').replace(/[\u0300-\u036f]/g,''))) revient='illimite';
     }
     if(nom) out.push({nom:(nom+' '+prenom).replace(/\s+/g,' ').trim(), lam:lam, revient:revient});
     i=j;
@@ -50086,7 +50134,12 @@ function absAutoFinie(a){
   return a.statut==='just' && auj >= an+'-'+m[2]+'-'+m[1];
 }
 /* Ce que la liste collée change au statut : {statut, note} ou null. */
+const ABS_NOTE_ILLIMITE='Autorisation illimitée';
 function absStatutPropose(a, revient){
+  if(revient==='illimite'){
+    if(a && (a.statut==='hospit' || a.statut==='just')) return null;
+    return {statut:'just', lib:'autorisation illimitée', note:(a && a.note) ? a.note : ABS_NOTE_ILLIMITE};
+  }
   if(revient){
     if(a && a.statut==='hospit') return null;
     const note=absNoteAuto(revient);
@@ -50099,7 +50152,7 @@ function absStatutPropose(a, revient){
     return {statut:'nonjust', note:'Justification dépassée · devait revenir le '+absDevaitRevenir(a)};
   return null;
 }
-function absCollerOuvrir(){
+function absCollerOuvrir(texte){
   let bg=document.getElementById('absColBg');
   if(!bg){
     bg=document.createElement('div'); bg.id='absColBg'; bg.className='popbg';
@@ -50118,6 +50171,12 @@ function absCollerOuvrir(){
       '<button class="dembtn" onclick="absCollerComparer()">Comparer</button>'+
     '</div></div>';
   bg.classList.add('on');
+  /* Une liste KAIROS collée par erreur dans les entrants arrive ici toute seule (11/12/2026). */
+  if(typeof texte==='string' && texte.trim()){
+    const t=document.getElementById('absColTxt');
+    if(t){ t.value=texte; try{ absColNettoie(); absColGrandit(t); absColVu(); }catch(e){} }
+    return;
+  }
   setTimeout(function(){ const t=document.getElementById('absColTxt'); if(t) t.focus(); },50);
 }
 function absColGrandit(t){ if(t){ t.style.height='auto'; t.style.height=t.scrollHeight+'px'; } }
