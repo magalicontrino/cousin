@@ -6439,6 +6439,9 @@ button.sectc.sectpl{width:100%;background:none;border:0;border-bottom:2px solid 
   background:#fdfdfc;color:#55534f;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .entvus-b svg{width:15px;height:15px}
 .entvus-b.sup{border-color:#e24b4a;color:#e24b4a}
+.entsoc{height:30px;padding:0 10px;border:1.5px solid #6cb392;border-radius:8px;background:#fdfdfc;color:#2b2a28;font-family:inherit;font-weight:600;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.entsoc.entmont{border-color:var(--trait);color:#55534f}
+.entsoc.on{background:#6cb392;border-color:#6cb392;color:#2b2a28}
 .entvus-c{font-size:13px;color:#55534f;padding:0 0 6px 22px}
 .entvus-c i{font-style:normal;font-size:11.5px;color:#8b8984}
 .entvus-x{width:26px;height:26px;flex:none;border:0;background:none;color:#a9a6a0;cursor:pointer;
@@ -48143,6 +48146,18 @@ async function entPrevenirNuit(e){
   if(r.error||!r.data||!r.data.length){ toast('« À prévenir » PAS envoyé à la nuit — la base n’a pas répondu.'); return; }
   r.data[0]._pose=Date.now(); PASSATIONS.unshift(r.data[0]); render();
 }
+function entSocialTexte(e){ return 'Entretien à faire : '+String(e.nom||'').split(/[:,]/)[0].trim(); }
+function entSocialEnvoye(e){ const t=entSocialTexte(e);
+  return (PASSATIONS||[]).some(function(p){ return p && p.pour===PASS_SOCIAL && p.texte===t && p.jour===todayStr(); }); }
+async function entVersSocial(id){
+  const e=ENTRANTS.find(function(x){ return x.id===id; }); if(!e||!sb||!PROFILE||!PROFILE.uid) return;
+  if(entSocialEnvoye(e)){ toast('Déjà envoyé au social aujourd’hui.'); return; }
+  const r=await sb.from('passations').insert({texte:entSocialTexte(e), pour:PASS_SOCIAL, genre:'passation', par:nomAffiche(), uid:PROFILE.uid,
+    chambre:String(e.chambre||'').slice(0,12)||null, jour:todayStr(), pour_qui:null, source:'Entrants'}).select();
+  if(r.error||!r.data||!r.data.length){ toast('PAS envoyé — la base n’a pas répondu. Réessaie.'); return; }
+  r.data[0]._pose=Date.now(); PASSATIONS.unshift(r.data[0]); render();
+  toast('Envoyé à la passation sociale : entretien à faire.');
+}
 function arriveeVersEntretienFaire(id){
   const e=ENTRANTS.find(function(x){ return x.id===id; }); if(!e) return;
   e.pour_entretien=true; render();
@@ -49368,7 +49383,13 @@ function entretiensCorps(){
            fait). Descendre coche les cases qui manquent, au nom de qui appuie — l'app
            le dit avant. */
         '<span class="entbtns">'+
-        '<button class="entvus-b" onclick="entrantVersArrivee('+e.id+')" title="Remonter dans les arrivées" aria-label="Remonter dans les arrivées">'+icon('flechehaut')+'</button>'+
+        /* ═══ → ENTRETIEN À FAIRE, VERS LA PASSATION SOCIALE (Mag, 15/12/2026 : « j'aimerais pouvoir l'envoyer vers la
+           passation sociale, marqué entretien à faire… manuellement ») ═══ Un clic = une ligne pour le service social.
+           Envoyé aujourd'hui, le bouton le dit et ne renvoie pas. */
+        (e.mi_parcours?'':(function(){ const ok=entSocialEnvoye(e);
+          return '<button type="button" class="entsoc'+(ok?' on':'')+'" onclick="entVersSocial('+e.id+')" '+
+            'title="Envoyer à la passation sociale">'+(ok?'✓ Envoyé au social':'Entretien à faire →')+'</button>'; })())+
+        '<button class="entsoc entmont" onclick="entrantVersArrivee('+e.id+')" title="Remonter dans les arrivées">↑ Remonter aux arrivées</button>'+
         /* ⚠ PAS DE FLÈCHE VERS LE BAS ICI (Mag, 20/09/2026 : « retire la flèche qui va
            vers le bas ») : une ligne descend dans « Déjà vus » parce qu'on a coché ses
            cases, pas parce qu'on l'a poussée. `entrantVersVus` reste, sans bouton. */
