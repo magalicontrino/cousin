@@ -6067,6 +6067,11 @@ button.sectc.sectpl{width:100%;background:none;border:0;border-bottom:2px solid 
 .abspic.h{color:#12354f;border-color:#A9C8E8;background:#e8f0fa}
 .abspic.sp{color:#fff;border-color:#c4291f;background:#c4291f}.abspic-t{font-size:11px;font-weight:900;letter-spacing:.02em}
 .absetat.sp{color:#fff;background:#c4291f;border-color:#c4291f}
+.abspic.des{color:#fff;border-color:#b28b7a;background:#b28b7a}.abspic.des .abspic-t{font-size:8.5px;letter-spacing:0}.absetat.des{color:#fff;background:#b28b7a;border:1.25px solid #b28b7a}
+.abschk .absbx{width:22px;height:22px;border:1.5px solid var(--trait-fort);border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.abschk.on{border-color:#b28b7a}.abschk.on .absbx{background:#b28b7a;border-color:#b28b7a;color:#fff}
+.absval{margin-left:auto;color:#b28b7a;display:inline-flex}.absval .pval{width:26px;height:26px;margin:0}
+.abspop-go{width:100%;margin-top:14px;padding:12px;border:0;border-radius:12px;background:#2b2a28;color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .popcard.abspop{max-width:340px}
 .abspop-s{font-size:13px;color:#73716b;margin:4px 0 8px}
 .abspop-o{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:1.5px solid var(--ligne);border-radius:12px;margin-top:8px;font:inherit;font-weight:600;font-size:15px;background:#fdfdfc;cursor:pointer;text-align:left;color:var(--noir)}
@@ -49634,7 +49639,10 @@ const ABS_STATUTS=[
   {k:'just',    l:'Justifiée',     ic:'check',    cl:'c'},
   {k:'hospit',  l:'Hospitalisé·e', ic:'seringue', cl:'h'},
   /* ⭐ SP, EN ROUGE, « SP » ÉCRIT DANS LE ROND (Mag, 19/10/2026). Reste dans « à traiter ». */
-  {k:'sp',      l:'SP',            txt:'SP',      cl:'sp'}
+  {k:'sp',      l:'SP',            txt:'SP',      cl:'sp'},
+  /* ⭐ À DÉSENCODER (Mag, 16/12/2026) : « quand on met à désencoder, ça se met directement dans la passation », avec
+     un choix multiple : vider la liste étage, ramener les affaires (la petite valise). Brun de la palette. */
+  {k:'desenc',  l:'À désencoder',  txt:'DÉS',     cl:'des'}
 ];
 function absPicto(s){ return s.txt ? '<b class="abspic-t">'+esc(s.txt)+'</b>' : icon(s.ic); }
 function absStatut(a){ return ABS_STATUTS.find(function(s){ return s.k===a.statut; })||ABS_STATUTS[0]; }
@@ -49817,9 +49825,41 @@ function absAlerteBascule(id){
 function absStatutChoisir(id,k){
   const bg=document.getElementById('absBg'); if(bg) bg.classList.remove('on');
   const a=ABSENCES.find(function(x){ return x.id===id; }); if(!a) return;
+  if(k==='desenc'){ absDesencOuvrir(id); return; }
   if(a.statut===k && !absAlerte(a)) return;
   const champs={statut:k}; if(absAlerte(a)) champs.alerte=false;
   absMaj(a,champs);
+}
+/* ═══ À DÉSENCODER → LA PASSATION ═══ Deux cases, cochables ensemble. « Ramener les affaires » = genre valise. */
+let ABS_DES={liste:false, affaires:false};
+function absDesencOuvrir(id){
+  const a=ABSENCES.find(function(x){ return x.id===id; }); if(!a) return;
+  const bg=document.getElementById('absBg'); if(!bg) return;
+  const c=function(k,lib,pic){ return '<button class="abspop-o abschk'+(ABS_DES[k]?' on':'')+'" onclick="ABS_DES.'+k+'=!ABS_DES.'+k+';absDesencOuvrir('+id+')">'+
+    '<span class="absbx">'+(ABS_DES[k]?'✓':'')+'</span>'+lib+(pic||'')+'</button>'; };
+  bg.innerHTML='<div class="popcard abspop" role="dialog" aria-modal="true">'+
+    '<b>À désencoder</b><div class="abspop-s">'+esc(a.nom)+'</div>'+
+    c('liste','Vider la liste étage')+
+    c('affaires','Ramener les affaires','<span class="absval">'+VALISE+'</span>')+
+    '<button class="abspop-go" onclick="absDesencEnvoyer('+id+')">Mettre dans la passation</button>'+
+  '</div>';
+  bg.classList.add('on');
+}
+async function absDesencEnvoyer(id){
+  const bg=document.getElementById('absBg'); if(bg) bg.classList.remove('on');
+  const a=ABSENCES.find(function(x){ return x.id===id; }); if(!a||!sb||!PROFILE||!PROFILE.uid) return;
+  const quoi=[]; if(ABS_DES.liste) quoi.push('vider la liste étage'); if(ABS_DES.affaires) quoi.push('ramener les affaires');
+  const t='À désencoder : '+a.nom+(quoi.length?' — '+quoi.join(', ')+'.':'');
+  const genre=ABS_DES.affaires?'transport':'passation';
+  ABS_DES={liste:false, affaires:false};
+  const champs={statut:'desenc'}; if(absAlerte(a)) champs.alerte=false;
+  absMaj(a,champs);
+  if((PASSATIONS||[]).some(function(p){ return p && p.texte===t && p.jour===todayStr(); })){ toast('Déjà dans la passation aujourd’hui.'); return; }
+  const r=await sb.from('passations').insert({texte:t, pour:PASS_EQUIPE, genre:genre, par:nomAffiche(), uid:PROFILE.uid,
+    chambre:null, jour:todayStr(), pour_qui:null, source:'Absences'}).select();
+  if(r.error||!r.data||!r.data.length){ toast('Statut posé, mais PAS mis dans la passation — la base n’a pas répondu.'); return; }
+  r.data[0]._pose=Date.now(); PASSATIONS.unshift(r.data[0]); render();
+  toast('Mis dans la passation : à désencoder.');
 }
 function absBoules(a){
   const L=absNuits(a), aujourd=absJour();
@@ -49857,6 +49897,7 @@ function absEtatHTML(a){
   if(a.statut==='hospit')
     return '<div class="absetat h">Hospitalisé·e'+(n>=3?' · '+n+' nuits':'')+'</div>';
   if(a.statut==='sp') return '<div class="absetat sp">SP</div>';
+  if(a.statut==='desenc') return '<div class="absetat des">À désencoder</div>';
   if(a.statut==='just'){
     const m=ABS_NOTE_AUTO.exec(a.note||'');
     return '<div class="absetat c">Justifié'+(m?' jusqu’au '+m[1]+'/'+m[2]:'')+'</div>';
