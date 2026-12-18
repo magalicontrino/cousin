@@ -56,12 +56,26 @@ Règles : on ne supprime jamais une ligne ; si on te le demande, renvoie "change
   }
   return { changements: out, message: txt(j.message) };
 }
+// Ouvre la page elle-même dans un navigateur Cloudflare et en rend les feuilles choisies en PDF.
+async function pdf(env, p) {
+  const dit = (m, s) => new Response(m, { status: s, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  const pages = (p.get('pages') || '').split(',').filter(x => /^[a-z]{2,12}$/.test(x)).slice(0, 30), h = /^(17|18|19|20)$/.test(p.get('h')) ? p.get('h') : '17';
+  if (!pages.length) return dit('Choisis au moins une page.', 400);
+  const { n } = await env.DB.prepare('INSERT INTO quota(h,n) VALUES(?1,1) ON CONFLICT(h) DO UPDATE SET n=n+1 RETURNING n').bind(-Math.floor(Date.now() / 3600000)).first();
+  if (n > 40) return dit('Beaucoup de PDF ont été faits cette heure-ci. Utilise « Imprimer », ou réessaie plus tard.', 429);
+  try {
+    const r = await env.BROWSER.quickAction('pdf', { url: `https://cousin-social.com/noel/?pdf=1&h=${h}&pages=${pages.join(',')}`, viewport: { width: 1200, height: 1200 }, gotoOptions: { waitUntil: 'load', timeout: 30000 }, waitForSelector: { selector: 'body[data-pret]', timeout: 20000 }, pdfOptions: { preferCSSPageSize: true, printBackground: true } });
+    if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 300));
+    return new Response(r.body, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="Noel 24-12.pdf"', 'Cache-Control': 'no-store' } });
+  } catch (e) { console.error(e); return dit('Le PDF n’a pas pu être fait. Réessaie, ou utilise « Imprimer ».', 502); }
+}
 export default {
   async fetch(req, env) {
     const org = req.headers.get('Origin') || '', bon = org === 'https://cousin-social.com' || org === 'https://www.cousin-social.com';
     const H = { 'Access-Control-Allow-Origin': bon ? org : 'https://cousin-social.com', 'Access-Control-Allow-Headers': 'Content-Type,X-Code', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Max-Age': '86400', Vary: 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
     const rep = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: H });
     if (req.method === 'OPTIONS') return new Response(null, { headers: H });
+    if (req.method === 'GET' && new URL(req.url).pathname === '/Noel-24-12.pdf') return pdf(env, new URL(req.url).searchParams);
     if (req.method !== 'POST') return rep({ erreur: 'non' }, 405);
     if (!bon) return rep({ erreur: 'non' }, 403);
     const fini = Date.now() >= Date.parse('2027-01-01T00:00:00+01:00');
