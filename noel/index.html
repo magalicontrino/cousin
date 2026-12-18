@@ -55,7 +55,7 @@ input[type=checkbox]::after{content:"";position:absolute;width:34px;height:30px;
 @media(hover:hover) and (min-width:801px){.add{opacity:0}section:hover .add,.add:focus{opacity:1}}
 .af{text-align:center;padding-top:88px}.af .hg{display:block;width:300px;height:300px;max-width:70%;margin:30px auto 0}.af h1{font-size:104px;line-height:1.02}.af .sub{font-size:25px;margin-top:10px}.af hr{margin:34px auto}.af .b{font-size:27px}#cle{padding-top:170px}#cle .hg{width:240px;height:240px}
 .ib{width:46px;min-height:46px;padding:11px;border:1px solid #999;background:#fff;flex:none}.ib:hover,.ib[aria-expanded=true]{color:var(--wine);border-color:var(--wine)}.ib svg{display:block;width:100%;height:100%}
-#choix{background:#fff;padding:14px 16px;margin-bottom:8px;max-height:62vh;overflow:auto}#choix .li{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}#choix label{display:flex;gap:11px;align-items:center;min-height:36px;cursor:pointer}#choix input{margin:0;flex:none}#choix .tt{font-weight:500;border-bottom:1px solid #ccc;margin-bottom:5px;padding-bottom:4px}#choix .tools{margin-top:12px}
+#choix{background:#fff;padding:14px 16px;margin-bottom:8px;max-height:62vh;overflow:auto}#choix .li{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}#choix label{display:flex;gap:11px;align-items:center;min-height:36px;cursor:pointer}#choix input{margin:0;flex:none}#choix .gt{font-weight:500;color:var(--wine)}#choix .li+.gt{border-top:1px solid #bbb;margin-top:9px;padding-top:10px}#choix .tt{border-top:1px solid #bbb;margin-top:9px;padding-top:6px}#choix .tools{margin-top:12px}
 @page{size:A4;margin:0}
 .imp #ia,.imp #msg,.imp .add,.imp .plus,.imp .hrs [aria-pressed=false]{display:none!important}.imp{padding:0!important;background:#fff}.imp section:not(.moi){display:none}.imp section{margin:0;box-shadow:none}.imp .hrs{display:block;width:120px}.imp .hrs button{width:100%}
 @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{padding:0!important;background:#fff}#ia,#msg,.add,.plus{display:none!important}section{margin:0!important;box-shadow:none;break-after:page;break-inside:avoid;min-height:1120px}.imp section.der{break-after:auto}}
@@ -136,16 +136,18 @@ S.recettes.append(dv('r3 c',...[['cloche','Feuilletés'],['plate','Canapés'],['
 for(const[p,G]of[['action',[0,1,2,3,4]],['jour',[5,6,7]]])S[p].append(...G.map(g=>dv('ac',dv('ah',E('h3',{textContent:V.taches.g[g]}),E('span',{className:'cap',textContent:'Qui'})),...grp('taches',String(g)))));
 
 /* ---------- imprimer, partager : on choisit les pages ---------- */
-const NOMS=[...PG.map(p=>[p[0],p[1]]),['vestiaire','Vestiaire'],['cle','Refermer à clé'],['flyer','Flyer, recto verso'],['menu','Menu de Noël']],cx=$('choix');
-const coche=(v,t,c='')=>E('label',{className:c},E('input',{type:'checkbox',value:v,checked:true}),t);
+const LISTE=[['À imprimer',[['menu','Menu de Noël'],['flyer','Flyer, recto verso'],['vestiaire','Affiche vestiaire'],['cle','Affiche refermer à clé']]],
+['Organisation',[['soiree','Plan d’équipe'],['plan','Plan des salles'],['equipe','Liste de l’équipe'],['postes','Postes de chacun'],['plats','Plats'],['recettes','Recettes et liste de courses'],['action','Plan d’action'],['jour','Déroulé du jour J']]]],
+NOMS=LISTE.flatMap(x=>x[1]),cx=$('choix');
+const coche=(v,t,c='')=>E('label',{className:c},E('input',{type:'checkbox',value:v}),t);
 const pris=()=>[...cx.querySelectorAll('.li input:checked')].map(x=>x.value);
-const imprimer=L=>{const X=L.flatMap(i=>i=='flyer'?['flyer','flyer2']:i).map($);document.body.classList.add('imp');X.forEach((x,k)=>{x.classList.add('moi');x.classList.toggle('der',k==X.length-1)});document.querySelectorAll('textarea').forEach(grow);X.forEach(x=>x.style.zoom=Math.min(1,1120/x.offsetHeight));
+const imprimer=L=>{const X=[...document.querySelectorAll('section')].filter(x=>L.includes(x.id.replace('flyer2','flyer')));document.body.classList.add('imp');X.forEach((x,k)=>{x.classList.add('moi');x.classList.toggle('der',k==X.length-1)});document.querySelectorAll('textarea').forEach(grow);X.forEach(x=>x.style.zoom=Math.min(1,1120/x.offsetHeight));
  addEventListener('afterprint',()=>{document.body.classList.remove('imp');X.forEach(x=>{x.classList.remove('moi','der');x.style.zoom=''})},{once:true});print()};
 // Tout : le lien de la page. Quelques pages : un lien qui montre seulement celles-là, sans modification.
 const partager=async L=>{const url=location.origin+'/noel/'+(L.length==NOMS.length?'':'?pages='+L.join(',')),title='Soirée de Noël 24/12';if(navigator.share){try{await navigator.share({title,url});return}catch(e){if(e.name=='AbortError')return}}location.href='mailto:?subject='+encodeURIComponent(title)+'&body='+encodeURIComponent(url)};
-let mode='';const ouvre=(m,b)=>{const f=!cx.hidden&&mode==m;mode=m;cx.hidden=f;bp.ariaExpanded=String(!f&&m=='p');bs.ariaExpanded=String(!f&&m=='s');ok.textContent=m=='p'?'Imprimer':'Partager'},ferme=()=>{cx.hidden=true;bp.ariaExpanded=bs.ariaExpanded='false'};
+let mode='';const ouvre=(m,b)=>{const f=!cx.hidden&&mode==m;mode=m;cx.hidden=f;cx.querySelectorAll('input').forEach(x=>x.checked=false);ok.disabled=true;bp.ariaExpanded=String(!f&&m=='p');bs.ariaExpanded=String(!f&&m=='s');ok.textContent=m=='p'?'Imprimer':'Partager'},ferme=()=>{cx.hidden=true;bp.ariaExpanded=bs.ariaExpanded='false'};
 const bp=petit('p','Imprimer',()=>ouvre('p')),bs=petit('s','Partager',()=>ouvre('s')),ok=E('button',{type:'button',className:'btn p',onclick(){const L=pris();ferme();mode=='p'?imprimer(L):partager(L)}}),tt=coche('','Tout le document','tt');
-bp.className=bs.className='ib';$('iaf').append(bp,bs);cx.append(tt,dv('li',...NOMS.map(n=>coche(...n))),dv('tools',ok,E('button',{type:'button',className:'btn',textContent:'Annuler',onclick:ferme})));
+bp.className=bs.className='ib';$('iaf').append(bp,bs);cx.append(...LISTE.flatMap(([t,L])=>[E('div',{className:'gt',textContent:t}),dv('li',...L.map(n=>coche(...n)))]),tt,dv('tools',ok,E('button',{type:'button',className:'btn',textContent:'Annuler',onclick:ferme})));
 cx.onchange=e=>{const t=tt.firstChild;if(e.target==t)cx.querySelectorAll('.li input').forEach(x=>x.checked=t.checked);const n=pris().length;t.checked=n==NOMS.length;ok.disabled=!n};
 const vues=(new URLSearchParams(location.search).get('pages')||'').split(',').filter(x=>NOMS.some(n=>n[0]==x)),vue=vues.length>0;
 if(vue){document.querySelectorAll('section').forEach(x=>x.hidden=!vues.includes(x.id.replace('flyer2','flyer')));$('ia').hidden=true;$('inv').disabled=true;document.body.classList.add('fini')}
