@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/noel/boule.svg" type="image/svg+xml"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; connect-src https://ambassadeurs.atmospheres-amo.workers.dev; frame-src blob:; base-uri 'none'; form-action 'none'">
+<title>Documents bénévoles pour Noël</title><style>@font-face{font-family:Jost;src:url(/noel/jost.woff2) format("woff2");font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;background:#f1eeea;color:#1a1a1a;font:400 17px/1.45 Jost,"Century Gothic",Futura,sans-serif}
+main{max-width:640px;margin:18px auto;background:#fff;padding:44px 40px;outline:1px solid #777;outline-offset:-14px;box-shadow:0 1px 4px #0001}
+h1{font-weight:300;font-size:38px;line-height:1.1;text-align:center;margin:4px 0 6px}.lab{color:#8a2b1d;letter-spacing:.25em;font-size:12px;text-align:center}
+.sub{text-align:center;font-style:italic;color:#444;margin:0}hr{width:84px;border:0;border-top:1.5px solid #8a2b1d;margin:22px auto 26px}
+label{display:block;font-weight:500;margin:22px 0 6px}small,.note{display:block;color:#555;font-size:15px;font-weight:400}input[type=text],input[type=password]{width:100%;font:inherit;padding:10px 12px;border:1px solid #999;border-radius:0}
+details.code{border:1px solid #ccc;padding:10px 14px;margin-bottom:14px}summary{cursor:pointer;font-weight:500}.txt{font-size:14px;max-height:340px;overflow:auto}.txt h2{font-size:18px;font-weight:500}.txt h3{font-size:15px}.decl{font-size:14px;background:#faf8f6;padding:14px 16px}.decl ol{padding-left:20px}.ck{display:flex;gap:10px;align-items:start;font-size:16px;margin:16px 0 10px}.ck input{width:22px;height:22px;flex:none;margin:0}#sig{display:block;width:100%;height:auto;aspect-ratio:3/1;background:#fff;border:1px solid #999;touch-action:none}.sig .btn{margin-top:8px;padding:8px 16px;min-height:40px;font-size:15px}
+input[type=file]{width:100%;font:inherit;font-size:15px;padding:10px;border:1px dashed #999;background:#faf8f6}.btn{font:inherit;background:#1a1a1a;color:#fff;border:0;padding:13px 26px;min-height:48px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.l{background:#fff;color:#1a1a1a;border:1px solid #1a1a1a}.c{text-align:center}.box{background:#f6f1ec;padding:14px 16px;font-size:15px;margin-top:28px}.red{color:#c0261b}.ok{color:#39692c}
+.p{border-top:1px solid #ccc;padding:14px 0}.p b{font-size:19px;font-weight:500}.f{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0}.f a{color:#1a1a1a}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}form.i{display:inline}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}@media(max-width:560px){main{margin:0;padding:34px 24px}.r2{grid-template-columns:1fr}}</style></head><body><main><div class="lab">NOËL</div><h1>Documents bénévoles pour Noël</h1><p class="sub" id="sous">Accès réservé</p><hr>
+<form id="entrer"><label for="c">Code</label><input type="password" id="c" autocomplete="current-password" required><p class="red" id="err" role="alert"></p><p class="c"><button class="btn">Entrer</button></p></form>
+<div id="adm" hidden></div></main>
+<script>
+const API='https://ambassadeurs.atmospheres-amo.workers.dev/api/',$=i=>document.getElementById(i);let T=sessionStorage.getItem('t')||'',D=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function q(p,o={}){const r=await fetch(API+p,{...o,headers:{...(o.headers||{}),Authorization:'Bearer '+T}});if(r.status==401){sortir();throw new Error('connexion')}if(!r.ok)throw new Error(await r.text());return r}
+function sortir(){T='';sessionStorage.removeItem('t');$('adm').hidden=true;$('entrer').hidden=false;$('sous').textContent='Accès réservé'}
+$('entrer').onsubmit=async e=>{e.preventDefault();$('err').textContent='';try{const r=await fetch(API+'entrer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({c:$('c').value})});const j=await r.json();if(!r.ok)throw new Error(j.erreur||'Erreur');T=j.t;sessionStorage.setItem('t',T);$('c').value='';charger()}catch(x){$('err').textContent=x.message}};
+const date=t=>new Date(t).toLocaleString('fr-BE',{timeZone:'Europe/Brussels',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+async function charger(){const j=await(await q('liste')).json();D=j;$('entrer').hidden=true;$('adm').hidden=false;$('sous').textContent='Visible par toi seule';
+ const P={};for(const e of j.E){const n=(e.prenom+' '+e.nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');(P[n]||=[]).push(e)}const R=j.roles,G=Object.values(P);
+ $('adm').innerHTML='<p><b>À envoyer aux bénévoles</b><br>Lien : https://cousin-social.com/benevoles-noel<br>Code : <b>'+esc(j.acces)+'</b></p><p><button class="btn l" type="button" id="cp">Copier le message</button></p><p style="margin-top:30px"><b>'+G.length+' bénévole'+(G.length>1?'s':'')+'</b></p>'
+ +(G.map((g,i)=>{const a=g.flatMap(e=>e.f.map(x=>x.r)),m=Object.keys(R).filter(r=>!a.includes(r));return '<div class="p"><b>'+esc(g[0].prenom+' '+g[0].nom)+'</b>'+g.map(e=>'<div class="f"><span class="note">'+date(e.t)+'</span>'+e.f.map(x=>'<a href="#" data-k="'+esc(x.k)+'">'+esc(R[x.r])+'</a>').join('')+'</div>').join('')
+ +(m.length?'<div class="red">Manque : '+m.map(r=>R[r].toLowerCase()).join(', ')+'</div>':'<div class="ok">Complet</div>')+'<div class="row"><button class="btn l" data-zip="'+g.map(e=>e.id).join(',')+'" data-n="'+esc(g[0].prenom+' '+g[0].nom)+'">Télécharger</button><button class="btn l" data-del="'+g.map(e=>e.id).join(',')+'" data-n="'+esc(g[0].prenom)+'">Effacer</button></div></div>'}).join('')||'<p class="note">Rien reçu pour l’instant.</p>')
+ +(G.length?'<div class="row" style="margin-top:26px;border-top:1px solid #1a1a1a;padding-top:18px"><button class="btn" data-zip="" data-n="Documents benevoles Noel">Tout télécharger</button><button class="btn l" data-del="tout">Tout effacer</button></div>':'')
+ +'<p class="note" style="margin-top:30px">Les documents restent ici jusqu’à ce que tu les effaces. <a href="#" id="out">Se déconnecter</a></p><p class="note" id="st" role="status"></p>'}
+const msg=t=>{const s=$('st');if(s)s.textContent=t};
+$('adm').onclick=async e=>{const t=e.target;try{
+ if(t.id=='out'){e.preventDefault();sortir();return}
+ if(t.id=='cp'){await navigator.clipboard.writeText('Bonjour, pour la soirée de Noël, merci d’envoyer tes documents ici : https://cousin-social.com/benevoles-noel (code : '+D.acces+')');t.textContent='Copié';return}
+ if(t.dataset.k){e.preventDefault();const w=window.open('','_blank');const b=URL.createObjectURL(await(await q('f?k='+encodeURIComponent(t.dataset.k))).blob());if(w)w.location.href=b;else location.href=b;return}
+ if(t.dataset.zip!==undefined){msg('Préparation du téléchargement…');const b=await(await q('zip'+(t.dataset.zip?'?ids='+t.dataset.zip:''))).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(t.dataset.n||'Documents')+'.zip';document.body.append(a);a.click();a.remove();msg('');return}
+ if(t.dataset.del){if(!confirm(t.dataset.del=='tout'?'Effacer définitivement TOUS les documents ? Fais-le seulement quand ils sont enregistrés au centre.':'Effacer définitivement les documents de '+t.dataset.n+' ?'))return;await q('effacer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:t.dataset.del})});charger()}
+}catch(x){if(x.message!='connexion')msg('Ça n’a pas marché. Réessaie.')}};
+if(T)charger().catch(()=>{});
+</script></body></html>
