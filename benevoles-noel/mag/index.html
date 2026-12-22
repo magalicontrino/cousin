@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/noel/boule.svg" type="image/svg+xml"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; connect-src https://ambassadeurs.atmospheres-amo.workers.dev; frame-src blob:; base-uri 'none'; form-action 'none'">
-<title>Documents bénévoles pour Noël</title><style>@font-face{font-family:Jost;src:url(/noel/jost.woff2) format("woff2");font-weight:100 900}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' blob:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src https://ambassadeurs.atmospheres-amo.workers.dev; frame-src blob:; base-uri 'none'; form-action 'none'">
+<title>Documents bénévoles pour Noël</title><script src="pdf-lib.min.js" defer></script><style>@font-face{font-family:Jost;src:url(/noel/jost.woff2) format("woff2");font-weight:100 900}
 *{box-sizing:border-box}body{margin:0;background:#f1eeea;color:#1a1a1a;font:400 17px/1.45 Jost,"Century Gothic",Futura,sans-serif}
 main{max-width:640px;margin:18px auto;background:#fff;padding:44px 40px;outline:1px solid #777;outline-offset:-14px;box-shadow:0 1px 4px #0001}
 h1{font-weight:300;font-size:38px;line-height:1.1;text-align:center;margin:4px 0 6px}.lab{color:#8a2b1d;letter-spacing:.25em;font-size:12px;text-align:center}
@@ -22,18 +22,47 @@ $('entrer').onsubmit=async e=>{e.preventDefault();$('err').textContent='';try{co
 const date=t=>new Date(t).toLocaleString('fr-BE',{timeZone:'Europe/Brussels',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function charger(){const j=await(await q('liste')).json();D=j;$('entrer').hidden=true;$('adm').hidden=false;$('sous').textContent='Visible par toi seule';
  const P={};for(const e of j.E){const n=(e.prenom+' '+e.nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');(P[n]||=[]).push(e)}const R=j.roles,G=Object.values(P);
- $('adm').innerHTML='<p><b>À envoyer aux bénévoles</b><br>Lien : https://cousin-social.com/benevoles-noel</p><p><button class="btn l" type="button" id="cp">Copier le message</button></p><p style="margin-top:30px"><b>'+G.length+' bénévole'+(G.length>1?'s':'')+'</b></p>'
+ $('adm').innerHTML=(G.length?'<p class="c"><button class="btn" id="unpdf">Le PDF du suivi</button><br><span class="note">La liste de tout le monde, puis les documents de chacun. À imprimer ou à envoyer par mail.</span></p>':'')+'<p><b>À envoyer aux bénévoles</b><br>Lien : https://cousin-social.com/benevoles-noel</p><p><button class="btn l" type="button" id="cp">Copier le message</button></p><p style="margin-top:30px"><b>'+G.length+' bénévole'+(G.length>1?'s':'')+'</b></p>'
  +(G.map((g,i)=>{const a=g.flatMap(e=>e.f.map(x=>x.r)),m=Object.keys(R).filter(r=>!a.includes(r));return '<div class="p"><b>'+esc(g[0].prenom+' '+g[0].nom)+'</b>'+g.map(e=>'<div class="f"><span class="note">'+date(e.t)+'</span>'+e.f.map(x=>'<a href="#" data-k="'+esc(x.k)+'">'+esc(R[x.r])+'</a>').join('')+'</div>').join('')
  +(m.length?'<div class="red">Manque : '+m.map(r=>R[r].toLowerCase()).join(', ')+'</div>':'<div class="ok">Complet</div>')+'<div class="row"><button class="btn l" data-zip="'+g.map(e=>e.id).join(',')+'" data-n="'+esc(g[0].prenom+' '+g[0].nom)+'">Télécharger</button><button class="btn l" data-del="'+g.map(e=>e.id).join(',')+'" data-n="'+esc(g[0].prenom)+'">Effacer</button></div></div>'}).join('')||'<p class="note">Rien reçu pour l’instant.</p>')
- +(G.length?'<div class="row" style="margin-top:26px;border-top:1px solid #1a1a1a;padding-top:18px"><button class="btn" data-zip="" data-n="Documents benevoles Noel">Tout télécharger</button><button class="btn l" data-del="tout">Tout effacer</button></div>':'')
+ +(G.length?'<div class="row" style="margin-top:26px;border-top:1px solid #1a1a1a;padding-top:18px"><button class="btn l" data-zip="" data-n="Documents benevoles Noel">Tout télécharger (.zip)</button></div>':'')
  +'<p class="note" style="margin-top:30px">Les documents restent ici jusqu’à ce que tu les effaces. <a href="#" id="out">Se déconnecter</a></p><p class="note" id="st" role="status"></p>'}
 const msg=t=>{const s=$('st');if(s)s.textContent=t};
 $('adm').onclick=async e=>{const t=e.target;try{
  if(t.id=='out'){e.preventDefault();sortir();return}
+ if(t.id=='unpdf'){await toutPdf(t);return}
  if(t.id=='cp'){await navigator.clipboard.writeText('Bonjour, pour la soirée de Noël, merci d’envoyer tes documents ici : https://cousin-social.com/benevoles-noel');t.textContent='Copié';return}
  if(t.dataset.k){e.preventDefault();const w=window.open('','_blank');const b=URL.createObjectURL(await(await q('f?k='+encodeURIComponent(t.dataset.k))).blob());if(w)w.location.href=b;else location.href=b;return}
  if(t.dataset.zip!==undefined){msg('Préparation du téléchargement…');const b=await(await q('zip'+(t.dataset.zip?'?ids='+t.dataset.zip:''))).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(t.dataset.n||'Documents')+'.zip';document.body.append(a);a.click();a.remove();msg('');return}
- if(t.dataset.del){if(!confirm(t.dataset.del=='tout'?'Effacer définitivement TOUS les documents ? Fais-le seulement quand ils sont enregistrés au centre.':'Effacer définitivement les documents de '+t.dataset.n+' ?'))return;await q('effacer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:t.dataset.del})});charger()}
+ if(t.dataset.del){if(t.dataset.del=='tout')return;const v=prompt('Pour effacer définitivement les documents de '+t.dataset.n+', écris EFFACER :');if(!v||v.trim().toUpperCase()!='EFFACER'){if(v!==null)msg('Rien n’a été effacé.');return}await q('effacer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:t.dataset.del})});charger()}
 }catch(x){if(x.message!='connexion')msg('Ça n’a pas marché. Réessaie.')}};
+// Un seul PDF pour l'envoi par mail : la liste de tout le monde, puis le dossier de chaque personne.
+async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disabled=true;const old=bt.textContent;bt.textContent='Préparation…';
+ try{const R=D.roles,ordre=Object.keys(R),doc=await PDFDocument.create(),F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold);
+  const txt=s=>{s=String(s).replace(/[’‘]/g,"'");return[...s].map(c=>{try{F.encodeText(c);return c}catch(e){const t={'Ł':'L','ł':'l','Đ':'D','đ':'d','Ø':'O','ø':'o','ı':'i','Ş':'S','ş':'s','Ț':'T','ț':'t','Ș':'S','ș':'s'}[c]||c.normalize('NFD').replace(/[\u0300-\u036f]/g,'');try{F.encodeText(t);return t}catch(e){return '?'}}}).join('')};
+  const W=595.28,Hh=841.89,ecrit=(p,s,x,y,z,f=F,c=rgb(.1,.1,.1))=>p.drawText(txt(s),{x,y,size:z,font:f,color:c});
+  const P={};for(const e of D.E){const n=(e.prenom+' '+e.nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');(P[n]||=[]).push(e)}
+  const G=Object.values(P).sort((a,b)=>(a[0].nom+a[0].prenom).localeCompare(b[0].nom+b[0].prenom,'fr'));
+  const nomDe=g=>g[0].nom.toUpperCase()+' '+g[0].prenom,fmt=t=>new Date(t).toLocaleDateString('fr-BE',{timeZone:'Europe/Brussels'});
+  // page 1 : la liste
+  let p=doc.addPage([W,Hh]),y=Hh-70;ecrit(p,'Bénévoles pour la soirée de Noël du 24/12',50,y,18,B);y-=22;ecrit(p,'Documents reçus, liste faite le '+new Date().toLocaleDateString('fr-BE',{timeZone:'Europe/Brussels'})+' : '+G.length+' bénévole'+(G.length>1?'s':''),50,y,10.5);y-=34;
+  const col=[50,215,300,360,420,490],tete=['Nom','Reçu le','Recto','Verso','Casier','Code déont.'];tete.forEach((s,i)=>ecrit(p,s,col[i],y,9.5,B));y-=8;p.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.8});y-=16;
+  for(const g of G){if(y<60){p=doc.addPage([W,Hh]);y=Hh-60}const a=g.flatMap(e=>e.f.map(x=>x.r));ecrit(p,nomDe(g),col[0],y,10);ecrit(p,fmt(g[g.length-1].t),col[1],y,10);
+   ordre.forEach((r,i)=>{const ok=a.includes(r);ecrit(p,ok?'oui':(r=='code'?'sur place':'MANQUE'),col[i+2],y,10,ok?F:B,ok?rgb(.15,.4,.15):rgb(.75,.15,.1))});y-=18}
+  // puis chaque personne : recto et verso sur la même feuille, puis le casier, puis le code de déontologie
+  const image=async b=>{if(b[0]==0xff&&b[1]==0xd8)return doc.embedJpg(b);if(b[0]==0x89&&b[1]==0x50)return doc.embedPng(b);const bm=await createImageBitmap(new Blob([b])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);return doc.embedJpg(new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/jpeg',.9))).arrayBuffer()))};
+  const charge=async x=>new Uint8Array(await(await q('f?k='+encodeURIComponent(x.k))).arrayBuffer()),estPdf=b=>b[0]==0x25&&b[1]==0x50;
+  const pose=(p,im,x0,y0,w,h)=>{const k=Math.min(w/im.width,h/im.height,1.5);p.drawImage(im,{x:x0+(w-im.width*k)/2,y:y0+(h-im.height*k)/2,width:im.width*k,height:im.height*k})};
+  for(const g of G){const fs=g.flatMap(e=>e.f),de=r=>fs.filter(x=>x.r==r).pop();bt.textContent='Préparation… '+g[0].prenom;
+   p=doc.addPage([W,Hh]);ecrit(p,nomDe(g)+'  ·  Carte d’identité',40,Hh-45,13,B);const zones=[['recto',Hh/2+10],['verso',30]];
+   for(const[r,y0]of zones){const x=de(r);ecrit(p,r=='recto'?'Recto':'Verso',40,y0+Hh/2-95+8,9.5,F,rgb(.4,.4,.4));
+    if(!x){ecrit(p,'MANQUE',W/2-25,y0+(Hh/2-110)/2,14,B,rgb(.75,.15,.1));continue}const b=await charge(x);
+    if(estPdf(b)){const [e]=await doc.embedPdf(b,[0]);const k=Math.min((W-80)/e.width,(Hh/2-110)/e.height);p.drawPage(e,{x:(W-e.width*k)/2,y:y0,width:e.width*k,height:e.height*k})}
+    else pose(p,await image(b),40,y0,W-80,Hh/2-110)}
+   for(const r of['casier','code']){const x=de(r);if(!x)continue;const b=await charge(x);
+    if(estPdf(b)){const src=await PDFDocument.load(b,{ignoreEncryption:true});(await doc.copyPages(src,src.getPageIndices())).forEach(c=>{doc.addPage(c);const{width:w,height:hh}=c.getSize();ecrit(c,nomDe(g)+'  ·  '+R[r],18,hh-14,8,F,rgb(.45,.45,.45))});continue}
+    p=doc.addPage([W,Hh]);ecrit(p,nomDe(g)+'  ·  '+R[r],40,Hh-45,13,B);pose(p,await image(b),40,40,W-80,Hh-110)}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await doc.save()],{type:'application/pdf'}));a.download='Benevoles Noel 24-12.pdf';document.body.append(a);a.click();a.remove()
+ }catch(x){msg(x.message=='connexion'?'':'Le PDF n’a pas pu être fait : '+(x.message||'erreur')+'. Utilise « Tout télécharger (.zip) ».')}finally{bt.disabled=false;bt.textContent=old}}
 if(T)charger().catch(()=>{});
 </script></body></html>
