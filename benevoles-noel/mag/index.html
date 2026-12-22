@@ -46,7 +46,7 @@ async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disab
   const nomDe=g=>g[0].nom.toUpperCase()+' '+g[0].prenom,fmt=t=>new Date(t).toLocaleDateString('fr-BE',{timeZone:'Europe/Brussels'});
   // page 1 : la liste
   let p=doc.addPage([W,Hh]),y=Hh-70;ecrit(p,'Bénévoles pour la soirée de Noël du 24/12',50,y,18,B);y-=22;ecrit(p,G.length+' bénévole'+(G.length>1?'s':''),50,y,10.5);y-=34;
-  const col=[50,260,330,400,470],tete=['Nom','Recto','Verso','Casier','Code déont.'];tete.forEach((s,i)=>ecrit(p,s,col[i],y,9.5,B));y-=8;p.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.8});y-=16;
+  const col=[50,260,330,400,470],tete=['Nom','CI recto','CI verso','Casier','Code déont.'];tete.forEach((s,i)=>ecrit(p,s,col[i],y,9.5,B));y-=8;p.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.8});y-=16;
   for(const g of G){if(y<60){p=doc.addPage([W,Hh]);y=Hh-60}const a=g.flatMap(e=>e.f.map(x=>x.r));ecrit(p,nomDe(g),col[0],y,10);
    ordre.forEach((r,i)=>{const ok=a.includes(r);ecrit(p,ok?'oui':(r=='code'?'sur place':'MANQUE'),col[i+1],y,10,ok?F:B,ok?rgb(.15,.4,.15):rgb(.75,.15,.1))});y-=18}
   // puis chaque personne : recto et verso sur la même feuille, puis le casier, puis le code de déontologie
@@ -55,7 +55,7 @@ async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disab
   const pose=(p,im,x0,y0,w,h)=>{const k=Math.min(w/im.width,h/im.height,1.5);p.drawImage(im,{x:x0+(w-im.width*k)/2,y:y0+(h-im.height*k)/2,width:im.width*k,height:im.height*k})};
   for(const g of G){const fs=g.flatMap(e=>e.f),de=r=>fs.filter(x=>x.r==r).pop();bt.textContent='Préparation… '+g[0].prenom;
    p=doc.addPage([W,Hh]);ecrit(p,nomDe(g)+'  ·  Carte d’identité',40,Hh-45,13,B);const zones=[['recto',Hh/2+10],['verso',30]];
-   for(const[r,y0]of zones){const x=de(r);ecrit(p,r=='recto'?'Recto':'Verso',40,y0+Hh/2-95+8,9.5,F,rgb(.4,.4,.4));
+   for(const[r,y0]of zones){const x=de(r);ecrit(p,r=='recto'?'CI recto':'CI verso',40,y0+Hh/2-95+8,9.5,F,rgb(.4,.4,.4));
     if(!x){ecrit(p,'MANQUE',W/2-25,y0+(Hh/2-110)/2,14,B,rgb(.75,.15,.1));continue}const b=await charge(x);
     if(estPdf(b)){const [e]=await doc.embedPdf(b,[0]);const k=Math.min((W-80)/e.width,(Hh/2-110)/e.height);p.drawPage(e,{x:(W-e.width*k)/2,y:y0,width:e.width*k,height:e.height*k})}
     else pose(p,await image(b),40,y0,W-80,Hh/2-110)}
