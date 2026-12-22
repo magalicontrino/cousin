@@ -22,8 +22,8 @@ $('entrer').onsubmit=async e=>{e.preventDefault();$('err').textContent='';try{co
 const date=t=>new Date(t).toLocaleString('fr-BE',{timeZone:'Europe/Brussels',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function charger(){const j=await(await q('liste')).json();D=j;$('entrer').hidden=true;$('adm').hidden=false;$('sous').textContent='Visible par toi seule';
  const P={};for(const e of j.E){const n=(e.prenom+' '+e.nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');(P[n]||=[]).push(e)}const R=j.roles,G=Object.values(P);
- $('adm').innerHTML=(G.length?'<p class="c"><button class="btn" id="unpdf">Le PDF du suivi</button><br><span class="note">La liste de tout le monde, puis les documents de chacun. À imprimer ou à envoyer par mail.</span></p>':'')+'<p><b>À envoyer aux bénévoles</b><br>Lien : https://cousin-social.com/benevoles-noel</p><p><button class="btn l" type="button" id="cp">Copier le message</button></p><p style="margin-top:30px"><b>'+G.length+' bénévole'+(G.length>1?'s':'')+'</b></p>'
- +(G.map((g,i)=>{const a=g.flatMap(e=>e.f.map(x=>x.r)),m=Object.keys(R).filter(r=>!a.includes(r));return '<div class="p"><b>'+esc(g[0].prenom+' '+g[0].nom)+'</b>'+g.map(e=>'<div class="f"><span class="note">'+date(e.t)+'</span>'+e.f.map(x=>'<a href="#" data-k="'+esc(x.k)+'">'+esc(R[x.r])+'</a>').join('')+'</div>').join('')
+ $('adm').innerHTML=(G.length?'<p class="c"><button class="btn" id="unpdf">Le PDF du suivi</button></p>':'')+'<p><b>À envoyer aux bénévoles</b><br>Lien : https://cousin-social.com/benevoles-noel</p><p><button class="btn l" type="button" id="cp">Copier le message</button></p><p style="margin-top:30px"><b>'+G.length+' bénévole'+(G.length>1?'s':'')+'</b></p>'
+ +(G.map((g,i)=>{const a=g.flatMap(e=>e.f.map(x=>x.r)),m=Object.keys(R).filter(r=>!a.includes(r));return '<div class="p"><b>'+esc(g[0].prenom+' '+g[0].nom)+'</b>'+g.map(e=>'<div class="f">'+e.f.map(x=>'<a href="#" data-k="'+esc(x.k)+'">'+esc(R[x.r])+'</a>').join('')+'</div>').join('')
  +(m.length?'<div class="red">Manque : '+m.map(r=>R[r].toLowerCase()).join(', ')+'</div>':'<div class="ok">Complet</div>')+'<div class="row"><button class="btn l" data-zip="'+g.map(e=>e.id).join(',')+'" data-n="'+esc(g[0].prenom+' '+g[0].nom)+'">Télécharger</button><button class="btn l" data-del="'+g.map(e=>e.id).join(',')+'" data-n="'+esc(g[0].prenom)+'">Effacer</button></div></div>'}).join('')||'<p class="note">Rien reçu pour l’instant.</p>')
  +(G.length?'<div class="row" style="margin-top:26px;border-top:1px solid #1a1a1a;padding-top:18px"><button class="btn l" data-zip="" data-n="Documents benevoles Noel">Tout télécharger (.zip)</button></div>':'')
  +'<p class="note" style="margin-top:30px">Les documents restent ici jusqu’à ce que tu les effaces. <a href="#" id="out">Se déconnecter</a></p><p class="note" id="st" role="status"></p>'}
@@ -37,7 +37,7 @@ $('adm').onclick=async e=>{const t=e.target;try{
  if(t.dataset.del){if(t.dataset.del=='tout')return;const v=prompt('Pour effacer définitivement les documents de '+t.dataset.n+', écris EFFACER :');if(!v||v.trim().toUpperCase()!='EFFACER'){if(v!==null)msg('Rien n’a été effacé.');return}await q('effacer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:t.dataset.del})});charger()}
 }catch(x){if(x.message!='connexion')msg('Ça n’a pas marché. Réessaie.')}};
 // Un seul PDF pour l'envoi par mail : la liste de tout le monde, puis le dossier de chaque personne.
-async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disabled=true;const old=bt.textContent;bt.textContent='Préparation…';
+async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disabled=true;const old=bt.textContent;bt.textContent='Préparation…';let w=window.open('','_blank');try{w.document.title='Suivi des bénévoles';w.document.body.innerHTML='<p style="font:16px sans-serif;padding:30px">Préparation du PDF…</p>'}catch(e){}
  try{const R=D.roles,ordre=Object.keys(R),doc=await PDFDocument.create(),F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold);
   const txt=s=>{s=String(s).replace(/[’‘]/g,"'");return[...s].map(c=>{try{F.encodeText(c);return c}catch(e){const t={'Ł':'L','ł':'l','Đ':'D','đ':'d','Ø':'O','ø':'o','ı':'i','Ş':'S','ş':'s','Ț':'T','ț':'t','Ș':'S','ș':'s'}[c]||c.normalize('NFD').replace(/[\u0300-\u036f]/g,'');try{F.encodeText(t);return t}catch(e){return '?'}}}).join('')};
   const W=595.28,Hh=841.89,ecrit=(p,s,x,y,z,f=F,c=rgb(.1,.1,.1))=>p.drawText(txt(s),{x,y,size:z,font:f,color:c});
@@ -45,10 +45,10 @@ async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disab
   const G=Object.values(P).sort((a,b)=>(a[0].nom+a[0].prenom).localeCompare(b[0].nom+b[0].prenom,'fr'));
   const nomDe=g=>g[0].nom.toUpperCase()+' '+g[0].prenom,fmt=t=>new Date(t).toLocaleDateString('fr-BE',{timeZone:'Europe/Brussels'});
   // page 1 : la liste
-  let p=doc.addPage([W,Hh]),y=Hh-70;ecrit(p,'Bénévoles pour la soirée de Noël du 24/12',50,y,18,B);y-=22;ecrit(p,'Documents reçus, liste faite le '+new Date().toLocaleDateString('fr-BE',{timeZone:'Europe/Brussels'})+' : '+G.length+' bénévole'+(G.length>1?'s':''),50,y,10.5);y-=34;
-  const col=[50,215,300,360,420,490],tete=['Nom','Reçu le','Recto','Verso','Casier','Code déont.'];tete.forEach((s,i)=>ecrit(p,s,col[i],y,9.5,B));y-=8;p.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.8});y-=16;
-  for(const g of G){if(y<60){p=doc.addPage([W,Hh]);y=Hh-60}const a=g.flatMap(e=>e.f.map(x=>x.r));ecrit(p,nomDe(g),col[0],y,10);ecrit(p,fmt(g[g.length-1].t),col[1],y,10);
-   ordre.forEach((r,i)=>{const ok=a.includes(r);ecrit(p,ok?'oui':(r=='code'?'sur place':'MANQUE'),col[i+2],y,10,ok?F:B,ok?rgb(.15,.4,.15):rgb(.75,.15,.1))});y-=18}
+  let p=doc.addPage([W,Hh]),y=Hh-70;ecrit(p,'Bénévoles pour la soirée de Noël du 24/12',50,y,18,B);y-=22;ecrit(p,G.length+' bénévole'+(G.length>1?'s':''),50,y,10.5);y-=34;
+  const col=[50,260,330,400,470],tete=['Nom','Recto','Verso','Casier','Code déont.'];tete.forEach((s,i)=>ecrit(p,s,col[i],y,9.5,B));y-=8;p.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.8});y-=16;
+  for(const g of G){if(y<60){p=doc.addPage([W,Hh]);y=Hh-60}const a=g.flatMap(e=>e.f.map(x=>x.r));ecrit(p,nomDe(g),col[0],y,10);
+   ordre.forEach((r,i)=>{const ok=a.includes(r);ecrit(p,ok?'oui':(r=='code'?'sur place':'MANQUE'),col[i+1],y,10,ok?F:B,ok?rgb(.15,.4,.15):rgb(.75,.15,.1))});y-=18}
   // puis chaque personne : recto et verso sur la même feuille, puis le casier, puis le code de déontologie
   const image=async b=>{if(b[0]==0xff&&b[1]==0xd8)return doc.embedJpg(b);if(b[0]==0x89&&b[1]==0x50)return doc.embedPng(b);const bm=await createImageBitmap(new Blob([b])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);return doc.embedJpg(new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/jpeg',.9))).arrayBuffer()))};
   const charge=async x=>new Uint8Array(await(await q('f?k='+encodeURIComponent(x.k))).arrayBuffer()),estPdf=b=>b[0]==0x25&&b[1]==0x50;
@@ -62,7 +62,7 @@ async function toutPdf(bt){const {PDFDocument,StandardFonts,rgb}=PDFLib;bt.disab
    for(const r of['casier','code']){const x=de(r);if(!x)continue;const b=await charge(x);
     if(estPdf(b)){const src=await PDFDocument.load(b,{ignoreEncryption:true});(await doc.copyPages(src,src.getPageIndices())).forEach(c=>{doc.addPage(c);const{width:w,height:hh}=c.getSize();ecrit(c,nomDe(g)+'  ·  '+R[r],18,hh-14,8,F,rgb(.45,.45,.45))});continue}
     p=doc.addPage([W,Hh]);ecrit(p,nomDe(g)+'  ·  '+R[r],40,Hh-45,13,B);pose(p,await image(b),40,40,W-80,Hh-110)}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await doc.save()],{type:'application/pdf'}));a.download='Benevoles Noel 24-12.pdf';document.body.append(a);a.click();a.remove()
- }catch(x){msg(x.message=='connexion'?'':'Le PDF n’a pas pu être fait : '+(x.message||'erreur')+'. Utilise « Tout télécharger (.zip) ».')}finally{bt.disabled=false;bt.textContent=old}}
+  const u=URL.createObjectURL(new Blob([await doc.save()],{type:'application/pdf'}));if(w&&!w.closed)w.location.href=u;else{const a=document.createElement('a');a.href=u;a.download='Benevoles Noel 24-12.pdf';document.body.append(a);a.click();a.remove()}w=null
+ }catch(x){if(w)w.close();msg(x.message=='connexion'?'':'Le PDF n’a pas pu être fait : '+(x.message||'erreur')+'. Utilise « Tout télécharger (.zip) ».')}finally{bt.disabled=false;bt.textContent=old}}
 if(T)charger().catch(()=>{});
 </script></body></html>
