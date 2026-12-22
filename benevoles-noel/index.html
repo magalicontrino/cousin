@@ -27,7 +27,7 @@ async function dossier(prenom,nom,fichiers){const{PDFDocument,StandardFonts,rgb}
  const txt=s=>[...String(s).replace(/[’‘]/g,"'")].map(c=>{try{F.encodeText(c);return c}catch(e){const t={'Ł':'L','ł':'l','Đ':'D','đ':'d','Ø':'O','ø':'o','ı':'i','Ş':'S','ş':'s','Ț':'T','ț':'t','Ș':'S','ș':'s'}[c]||c.normalize('NFD').replace(/[\u0300-\u036f]/g,'');try{F.encodeText(t);return t}catch(e){return '?'}}}).join('');
  const W=595.28,H=841.89,nm=nom.trim().toUpperCase()+' '+prenom.trim(),ecrit=(p,s,x,y,z,f=F,c=rgb(.1,.1,.1))=>p.drawText(txt(s),{x,y,size:z,font:f,color:c});
  const lit=async x=>new Uint8Array(await x.arrayBuffer()),estPdf=b=>b[0]==0x25&&b[1]==0x50;
- const image=async x=>{const b=await lit(x);if(b[0]==0xff&&b[1]==0xd8)return doc.embedJpg(b);if(b[0]==0x89&&b[1]==0x50)return doc.embedPng(b);const bm=await createImageBitmap(x),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);return doc.embedJpg(await lit(await new Promise(r=>c.toBlob(r,'image/jpeg',.9))))};
+ const image=async x=>{const bm=await createImageBitmap(x,{imageOrientation:'from-image'}),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);return doc.embedJpg(await lit(await new Promise(r=>c.toBlob(r,'image/jpeg',.9))))};
  const pose=(p,im,x0,y0,w,h)=>{const k=Math.min(w/im.width,h/im.height,1.5);p.drawImage(im,{x:x0+(w-im.width*k)/2,y:y0+(h-im.height*k)/2,width:im.width*k,height:im.height*k})};
  let p=doc.addPage([W,H]);ecrit(p,nm+'  ·  Carte d’identité',40,H-45,13,B);
  for(const[r,y0]of[['recto',H/2+10],['verso',30]]){const x=fichiers[r];ecrit(p,r=='recto'?'CI recto':'CI verso',40,y0+H/2-87,9.5,F,rgb(.4,.4,.4));if(!x)continue;const b=await lit(x);
