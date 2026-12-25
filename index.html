@@ -4896,7 +4896,7 @@ button.sectc.sectpl{width:100%;background:none;border:0;border-bottom:2px solid 
 .acc4-c:nth-child(5):last-child{grid-column:1 / -1}   /* 5 cartes (Print contact, 10/12/2026) : la 5e prend la ligne sur le téléphone */
 .acc4-c.alerte{border-color:#e63329;box-shadow:0 0 0 2px #e63329}
 .acc4-c em{position:absolute;top:-8px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#e63329;color:#fff;font-style:normal;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0 5px}
-@media (min-width:700px){ .acc4{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px} .acc4-c:nth-child(5):last-child{grid-column:auto} .acc4-c{padding:18px 8px 14px;gap:10px} .acc4-c b{font-size:14px} .acc4-i{width:34px;height:34px} .acc4-i svg,.acc4-i img,.acc4-i .pico{width:34px!important;height:34px!important} }
+@media (min-width:700px){ .acc4{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px} .acc4-c:nth-child(5):last-child{grid-column:auto} .acc4-c{padding:18px 8px 14px;gap:10px} .acc4-c b{font-size:14px} .acc4-i{width:34px;height:34px} .acc4-i svg,.acc4-i img,.acc4-i .pico{width:34px!important;height:34px!important} }
 .ppx-act{display:flex;gap:8px;margin:4px 0 8px}
 .ppx-colle{width:100%;margin:4px 0 4px}
 .ppx-k{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#6b6862;margin:14px 0 6px}
@@ -24736,6 +24736,8 @@ function vHome(){
        carte4('Liste et notes','list','#6fc7d9',"go('#/liste')",
          (nPass||0)+(nPrev||0)+(nMoi||0)+Math.min(ENT_N_ARR_VENIR||0, nArr||0), true)+
        carte4('Print liste porte','imprimer','#f5c542','portOuvrir()')+
+       /* À côté de la liste porte (Mag, 25/12/2026). */
+       carte4('RDV du jour','calendrier','#b28b7a','rdvjOuvrir()')+
        carte4('Print contact','phone','#a9c8e8','contactsImprimer()')+
        carte4('Mémo ROI','bulb','#6cb392','accSlideOuvrir()')+
        carte4('Protocole punaises','punaise','#fd8fd0',"go('#/punaises')", ppAl)+
@@ -41552,6 +41554,92 @@ function contactsImprimer(){
     '</style></head><body><div class="feuille">'+carte+carte+carte+carte+carte+carte+'</div>'+
     '<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>');
   w.document.close();
+}
+/* ═══ RDV DU JOUR (Mag, 25/12/2026) ═══ « reproduire une feuille imprimable des rdv du jour » : on colle le Planning de
+   KAIROS (Ctrl+A, Ctrl+C) ; la feuille reprend sa présentation — les heures à gauche, les rendez-vous côte à côte.
+   ⚠ RIEN N'EST ENREGISTRÉ, comme la liste porte. ⚠ KAIROS copie les rendez-vous DANS LE DÉSORDRE : on les retrie.
+   ⚠ Rien ne se perd en silence : un rendez-vous sans nom, ou plusieurs jours collés, se disent en rouge. */
+function rdvjLire(txt){
+  const L=String(txt||'').split(/\r?\n/).map(function(x){ return x.replace(/[\u00a0\u202f\t]+/g,' ').trim(); }).filter(Boolean);
+  const hh=/^(\d{1,2})\s*[:h]\s*(\d{2})\s*[-–—]\s*(\d{1,2})\s*[:h]\s*(\d{2})\s*(.*)$/i;
+  const date=/^(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?\d{1,2}(?:er)?\s+[a-zà-ÿ]+\s+20\d{2}$/i;
+  const jour=/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)$/i;
+  const fin=/^(ce programme est un logiciel libre|version de chill)/i;
+  const out=[], dates=[]; let titre='', js='', cur=null;
+  for(let i=0;i<L.length;i++){
+    const t=L[i], m=hh.exec(t);
+    if(fin.test(t)) break;
+    if(m){ cur={d:(+m[1])*60+(+m[2]), de:m[1].padStart(2,'0')+':'+m[2], a:m[3].padStart(2,'0')+':'+m[4], lieu:m[5].trim(), gens:[], n:out.length};
+      out.push(cur); continue; }
+    if(date.test(t)){ if(dates.indexOf(t)<0) dates.push(t);
+      if(!titre && i && /rendez-vous/i.test(L[i-1])) titre=L[i-1]; cur=null; continue; }
+    if(jour.test(t)){ if(!js) js=t; cur=null; continue; }
+    if(/^\d{1,2}\s*h$/i.test(t)){ cur=null; continue; }
+    if(!cur) continue;
+    if(!cur.lieu && !/\(\d+\s*ans?\)/i.test(t)) cur.lieu=t; else cur.gens.push(t);
+  }
+  out.sort(function(a,b){ return a.d-b.d || a.n-b.n; });
+  return {rdv:out, titre:titre||'Rendez-vous', dates:dates, date:(dates[0]?((js && !/^[a-z]+di\b|^dimanche/i.test(dates[0]))?js+' ':'')+dates[0]:'')};
+}
+function rdvjFermer(){ const b=document.getElementById('rdvjBg'); if(b){ b.classList.remove('on'); b.innerHTML=''; } }
+function rdvjOuvrir(){
+  let bg=document.getElementById('rdvjBg');
+  if(!bg){ bg=document.createElement('div'); bg.id='rdvjBg'; bg.className='popbg'; document.body.appendChild(bg);
+    bg.onclick=function(ev){ if(ev.target===bg) rdvjFermer(); }; }
+  bg.innerHTML='<div class="popcard entpart" role="dialog" aria-modal="true"><b>RDV du jour</b>'+
+    '<textarea id="rdvjTxt" rows="8" placeholder="1. Rendez-vous › Planning&#10;2. Ctrl A (toute la page), Ctrl C&#10;3. Ctrl V ici" style="width:100%;margin:10px 0;font:inherit;font-size:14px;padding:10px;border:1.25px solid var(--trait);border-radius:10px"></textarea>'+
+    '<div id="rdvjMsg"></div>'+
+    '<div class="entpart-b"><button class="dembtn" onclick="rdvjGenerer()">Générer la feuille</button>'+
+    '<button class="dembtn clair" onclick="rdvjFermer()">Annuler</button></div></div>';
+  bg.classList.add('on');
+  setTimeout(function(){ const e=document.getElementById('rdvjTxt'); if(e) e.focus(); },50);
+}
+function rdvjFeuille(R){
+  const V=R.rdv, al=[];
+  if(!R.date) al.push('La date n’a pas été lue : as-tu fait Ctrl + A avant de copier ?');
+  if(R.dates.length>1) al.push('Plusieurs jours collés : '+R.dates.join(' / ')+'. La feuille est faite pour un seul jour.');
+  const sans=V.filter(function(x){ return !x.gens.length; });
+  if(sans.length) al.push('Sans nom : '+sans.map(function(x){ return x.de+' '+x.lieu; }).join(' / '));
+  const hs=V.map(function(x){ return Math.floor(x.d/60); });
+  const h1=Math.min.apply(null,[8].concat(hs)), h2=Math.max.apply(null,[18].concat(hs));
+  let g='';
+  for(let h=h1;h<=h2;h++){
+    const X=V.filter(function(x){ return Math.floor(x.d/60)===h; });
+    /* Une demi-heure = une rangée, comme dans KAIROS : ce qui commence en même temps est côte à côte. */
+    const D=[X.filter(function(x){ return x.d%60<30; }), X.filter(function(x){ return x.d%60>=30; })].filter(function(y){ return y.length; });
+    g+='<tr'+(X.length?'':' class="vide"')+'><th>'+String(h).padStart(2,'0')+' h</th><td>'+D.map(function(y){
+      return '<div class="rg">'+y.map(function(x){
+        return '<div class="r"><p><b>'+x.de+' - '+x.a+'</b> '+esc(x.lieu)+'</p>'+x.gens.map(function(p){ return '<p class="q">'+esc(p).replace(/\((\d+)\s*(ans?)\)/i,'<i>($1 $2)</i>')+'</p>'; }).join('')+'</div>';
+      }).join('')+'</div>'; }).join('')+'</td></tr>';
+  }
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=900"><title>RDV du jour'+(R.date?' — '+esc(R.date):'')+'</title><style>'+
+    '*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    'body{font-family:-apple-system,"Segoe UI",Arial,sans-serif;background:#e8e7e4;color:#2b2a28}'+
+    '.bar{position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:10px;background:#2b2a28;color:#f0efed;padding:11px 16px}'+
+    '.bar b{flex:1;font-size:14px}'+
+    '.bar button{border:1px solid rgba(240,239,237,.45);border-radius:5px;padding:8px 13px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#f0efed;background:none;cursor:pointer}'+
+    '.bar button.ok{background:#f0efed;color:#2b2a28}'+
+    '.al{background:#e63329;color:#fff;font-weight:700;font-size:14px;padding:10px 16px}'+
+    '.pg{width:210mm;margin:20px auto;padding:15mm 18mm;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18)}'+
+    'h1{font-size:20pt;line-height:1.15}h1:first-letter{text-transform:uppercase}.st{font-size:12pt;color:#444;margin:1mm 0 6mm}'+
+    'table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid;page-break-inside:avoid}'+
+    'th,td{border:.75pt solid #9a978f;vertical-align:top}th{width:18mm;font-size:13pt;font-weight:400;padding:3mm 0;text-align:center}td{padding:1.5mm}'+
+    '.vide th{padding:1.6mm 0;color:#555}'+
+    '.rg{display:grid;grid-template-columns:repeat(auto-fit,minmax(68mm,1fr));gap:1.5mm}.rg+.rg{margin-top:1.5mm}'+
+    '.r{background:#e8e7e4;border-radius:1.5mm;padding:2mm 2.5mm;font-size:12.5pt;line-height:1.35;overflow-wrap:anywhere}.q{font-weight:700}.q i{font-style:normal;font-weight:400;white-space:nowrap}'+
+    '@page{size:A4 portrait;margin:15mm 18mm}'+
+    '@media print{body{background:#fff}.bar,.al{display:none}.pg{width:100%;margin:0;padding:0;box-shadow:none}}'+
+    '</style></head><body>'+
+    '<div class="bar"><b>RDV du jour — '+V.length+' rendez-vous</b><button onclick="window.close()">Fermer</button><button class="ok" onclick="window.print()">Imprimer</button></div>'+
+    al.map(function(a){ return '<div class="al">'+esc(a)+'</div>'; }).join('')+
+    '<div class="pg"><h1>'+esc(R.date||'RDV du jour')+'</h1><p class="st">'+esc(R.titre)+' · '+V.length+'</p><table>'+g+'</table></div></body></html>';
+}
+function rdvjGenerer(){
+  const e=document.getElementById('rdvjTxt'), R=rdvjLire(e?e.value:''), msg=document.getElementById('rdvjMsg');
+  if(!R.rdv.length){ if(msg) msg.innerHTML='<p style="color:#e63329;font-weight:700">Aucun rendez-vous n’a été lu dans ce texte.</p>'; return; }
+  const w=window.open('','_blank');
+  if(!w){ toast('Le navigateur a bloqué la fenêtre — autorise les pop-ups'); return; }
+  w.document.write(rdvjFeuille(R)); w.document.close(); rdvjFermer();
 }
 function portOuvrir(){
   let bg=document.getElementById('portBg');
